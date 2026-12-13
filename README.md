@@ -103,7 +103,7 @@ flowchart TD
 ## 6. Installation
 
 ```bash
-pip install solana-tx-lens
+pip install "git+https://github.com/devsoniclk/solana-tx-lens.git"
 ```
 
 Or from source:
