@@ -10,11 +10,22 @@ from .error_decoder import decode_solana_error
 from .events import decode_program_events_and_returns
 from .guard import assess_simulation_health
 from .mev_radar import scan_mev_vulnerabilities
-from .models import SimulationResult
+from .models import CPIInvocation, SimulationResult
 from .optimizer import optimize_compute_budget
 from .route_analyzer import analyze_swap_route
 from .snapshot import create_account_snapshot_delta
 from .stress_tester import stress_test_simulation
+
+
+def _innermost_failed(nodes: List[CPIInvocation]) -> Optional[CPIInvocation]:
+    """Returns the deepest invocation marked failed, searching depth-first."""
+    for node in nodes:
+        if node.failed:
+            return _innermost_failed(node.children) or node
+        inner = _innermost_failed(node.children)
+        if inner:
+            return inner
+    return None
 
 
 class SolanaSimulator:
@@ -95,12 +106,11 @@ class SolanaSimulator:
 
         error_info = None
         if err:
-            failing_prog = None
-            for root in cpi_roots:
-                if root.failed:
-                    failing_prog = root.program_id
-                    break
-            error_info = decode_solana_error(err, failing_prog)
+            # A failed CPI aborts the transaction with the callee's error, which the
+            # outer programs then report too. Attribute the code to the innermost
+            # failed invocation so program-specific tables (SPL Token, System) apply.
+            failing = _innermost_failed(cpi_roots)
+            error_info = decode_solana_error(err, failing.program_id if failing else None)
 
         max_cus = 200_000 if units_consumed <= 200_000 else 1_400_000
 
