@@ -95,6 +95,60 @@ COMMON_DEX_ERRORS = {
     6005: ("PoolFrozen", "Target liquidity pool is paused or frozen"),
 }
 
+SYSTEM_PROGRAM_ID = "11111111111111111111111111111111"
+SPL_TOKEN_PROGRAM_IDS = {
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",  # SPL Token
+    "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",  # Token-2022 (shares codes 0-19)
+}
+ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+
+# Native (non-Anchor) programs return small custom codes that collide across
+# programs, so they are only decoded when the failing program is known.
+SYSTEM_PROGRAM_ERRORS = {
+    0: ("AccountAlreadyInUse", "An account with the same address already exists"),
+    1: ("ResultWithNegativeLamports", "Account does not have enough SOL to perform the operation"),
+    2: ("InvalidProgramId", "Cannot assign account to this program id"),
+    3: ("InvalidAccountDataLength", "Cannot allocate account data of this length"),
+    4: ("MaxSeedLengthExceeded", "Length of requested seed is too long"),
+    5: ("AddressWithSeedMismatch", "Provided address does not match addressed derived from seed"),
+    6: ("NonceNoRecentBlockhashes", "Advancing stored nonce requires a populated RecentBlockhashes sysvar"),
+    7: ("NonceBlockhashNotExpired", "Stored nonce is still in recent_blockhashes"),
+    8: ("NonceUnexpectedBlockhashValue", "Specified nonce does not match stored nonce"),
+}
+
+SPL_TOKEN_ERRORS = {
+    0: ("NotRentExempt", "Lamport balance below rent-exempt threshold"),
+    1: ("InsufficientFunds", "Insufficient funds"),
+    2: ("InvalidMint", "Invalid Mint"),
+    3: ("MintMismatch", "Account not associated with this Mint"),
+    4: ("OwnerMismatch", "Owner does not match"),
+    5: ("FixedSupply", "Fixed supply"),
+    6: ("AlreadyInUse", "Already in use"),
+    7: ("InvalidNumberOfProvidedSigners", "Invalid number of provided signers"),
+    8: ("InvalidNumberOfRequiredSigners", "Invalid number of required signers"),
+    9: ("UninitializedState", "State is uninitialized"),
+    10: ("NativeNotSupported", "Instruction does not support native tokens"),
+    11: ("NonNativeHasBalance", "Non-native account can only be closed if its balance is zero"),
+    12: ("InvalidInstruction", "Invalid instruction"),
+    13: ("InvalidState", "State is invalid for requested operation"),
+    14: ("Overflow", "Operation overflowed"),
+    15: ("AuthorityTypeNotSupported", "Account does not support specified authority type"),
+    16: ("MintCannotFreeze", "This token mint cannot freeze accounts"),
+    17: ("AccountFrozen", "Account is frozen"),
+    18: ("MintDecimalsMismatch", "The provided decimals value different from the Mint decimals"),
+    19: ("NonNativeNotSupported", "Instruction does not support non-native tokens"),
+}
+
+ASSOCIATED_TOKEN_ERRORS = {
+    0: ("InvalidOwner", "Associated token account owner does not match address derivation"),
+}
+
+PROGRAM_ERROR_TABLES = {
+    SYSTEM_PROGRAM_ID: ("System", SYSTEM_PROGRAM_ERRORS),
+    ASSOCIATED_TOKEN_PROGRAM_ID: ("AssociatedToken", ASSOCIATED_TOKEN_ERRORS),
+    **{pid: ("Token", SPL_TOKEN_ERRORS) for pid in SPL_TOKEN_PROGRAM_IDS},
+}
+
 SOLANA_NATIVE_ERRORS = {
     "ComputationalBudgetExceeded": "Transaction compute unit limit was exceeded",
     "InsufficientFundsForRent": "Account does not have enough lamports to be rent-exempt",
@@ -159,6 +213,13 @@ def decode_solana_error(error_payload: Any, program_id: Optional[str] = None) ->
                     pass
 
     if code is not None:
+        # Native programs with their own small error enums
+        if program_id in PROGRAM_ERROR_TABLES:
+            err_type, table = PROGRAM_ERROR_TABLES[program_id]
+            if code in table:
+                name, desc = table[code]
+                return ErrorInfo(error_type=err_type, code=code, name=name, description=desc, program_id=program_id)
+
         # Check Anchor Standard
         if code in ANCHOR_STANDARD_ERRORS:
             name, desc = ANCHOR_STANDARD_ERRORS[code]
