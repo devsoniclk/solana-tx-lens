@@ -2,31 +2,87 @@ import re
 from typing import Any, Dict, Optional
 from .models import ErrorInfo
 
+# Framework error codes from anchor-lang (lang/src/error.rs, ErrorCode enum).
+# Program-defined errors start at ERROR_CODE_OFFSET (6000).
 ANCHOR_STANDARD_ERRORS = {
-    100: ("InstructionMissing", "8-byte instruction identifier not provided"),
-    101: ("InstructionFallbackNotFound", "Fallback instruction not found"),
-    102: ("InstructionDidNotDeserialize", "Instruction data did not deserialize"),
-    103: ("InstructionDidNotSerialize", "Instruction data did not serialize"),
-    200: ("ConstraintMut", "A mut constraint was violated"),
-    201: ("ConstraintHasOne", "A has_one constraint was violated"),
-    202: ("ConstraintSigner", "A signer constraint was violated"),
-    203: ("ConstraintRaw", "A raw constraint was violated"),
-    204: ("ConstraintOwner", "An owner constraint was violated"),
-    205: ("ConstraintRentExempt", "A rent exemption constraint was violated"),
-    206: ("ConstraintSeeds", "A seeds constraint was violated"),
-    207: ("ConstraintExecutable", "An executable constraint was violated"),
-    300: ("RequireEqViolated", "require_eq expression violated"),
-    301: ("RequireNeqViolated", "require_neq expression violated"),
-    302: ("RequireGtViolated", "require_gt expression violated"),
-    303: ("RequireGteViolated", "require_gte expression violated"),
-    400: ("AccountDiscriminatorAlreadySet", "Account discriminator already set"),
-    401: ("AccountDiscriminatorNotFound", "Account discriminator not found"),
-    402: ("AccountDiscriminatorMismatch", "Account discriminator mismatch"),
-    403: ("AccountDidNotDeserialize", "Account did not deserialize"),
-    404: ("AccountDidNotSerialize", "Account did not serialize"),
-    405: ("AccountNotEnoughKeys", "Not enough account keys provided"),
-    406: ("AccountNotMutable", "Account is not mutable"),
-    407: ("AccountOwnedByWrongProgram", "Account owned by wrong program"),
+    # Instructions
+    100: ("InstructionMissing", "8 byte instruction identifier not provided"),
+    101: ("InstructionFallbackNotFound", "Fallback functions are not supported"),
+    102: ("InstructionDidNotDeserialize", "The program could not deserialize the given instruction"),
+    103: ("InstructionDidNotSerialize", "The program could not serialize the given instruction"),
+    # IDL instructions
+    1000: ("IdlInstructionStub", "The program was compiled without idl instructions"),
+    1001: ("IdlInstructionInvalidProgram", "Invalid program given to the IDL instruction"),
+    1002: ("IdlAccountNotEmpty", "IDL account must be empty in order to resize, try closing first"),
+    # Event instructions
+    1500: ("EventInstructionStub", "The program was compiled without `event-cpi` feature"),
+    # Constraints
+    2000: ("ConstraintMut", "A mut constraint was violated"),
+    2001: ("ConstraintHasOne", "A has one constraint was violated"),
+    2002: ("ConstraintSigner", "A signer constraint was violated"),
+    2003: ("ConstraintRaw", "A raw constraint was violated"),
+    2004: ("ConstraintOwner", "An owner constraint was violated"),
+    2005: ("ConstraintRentExempt", "A rent exemption constraint was violated"),
+    2006: ("ConstraintSeeds", "A seeds constraint was violated"),
+    2007: ("ConstraintExecutable", "An executable constraint was violated"),
+    2008: ("ConstraintState", "Deprecated state constraint error"),
+    2009: ("ConstraintAssociated", "An associated constraint was violated"),
+    2010: ("ConstraintAssociatedInit", "An associated init constraint was violated"),
+    2011: ("ConstraintClose", "A close constraint was violated"),
+    2012: ("ConstraintAddress", "An address constraint was violated"),
+    2013: ("ConstraintZero", "Expected zero account discriminant"),
+    2014: ("ConstraintTokenMint", "A token mint constraint was violated"),
+    2015: ("ConstraintTokenOwner", "A token owner constraint was violated"),
+    2016: ("ConstraintMintMintAuthority", "A mint mint authority constraint was violated"),
+    2017: ("ConstraintMintFreezeAuthority", "A mint freeze authority constraint was violated"),
+    2018: ("ConstraintMintDecimals", "A mint decimals constraint was violated"),
+    2019: ("ConstraintSpace", "A space constraint was violated"),
+    2020: ("ConstraintAccountIsNone", "A required account for the constraint is None"),
+    2021: ("ConstraintTokenTokenProgram", "A token account token program constraint was violated"),
+    2022: ("ConstraintMintTokenProgram", "A mint token program constraint was violated"),
+    2023: (
+        "ConstraintAssociatedTokenTokenProgram",
+        "An associated token account token program constraint was violated",
+    ),
+    # Require macros
+    2500: ("RequireViolated", "A require expression was violated"),
+    2501: ("RequireEqViolated", "A require_eq expression was violated"),
+    2502: ("RequireKeysEqViolated", "A require_keys_eq expression was violated"),
+    2503: ("RequireNeqViolated", "A require_neq expression was violated"),
+    2504: ("RequireKeysNeqViolated", "A require_keys_neq expression was violated"),
+    2505: ("RequireGtViolated", "A require_gt expression was violated"),
+    2506: ("RequireGteViolated", "A require_gte expression was violated"),
+    # Accounts
+    3000: ("AccountDiscriminatorAlreadySet", "The account discriminator was already set on this account"),
+    3001: ("AccountDiscriminatorNotFound", "No discriminator was found on the account"),
+    3002: ("AccountDiscriminatorMismatch", "Account discriminator did not match what was expected"),
+    3003: ("AccountDidNotDeserialize", "Failed to deserialize the account"),
+    3004: ("AccountDidNotSerialize", "Failed to serialize the account"),
+    3005: ("AccountNotEnoughKeys", "Not enough account keys given to the instruction"),
+    3006: ("AccountNotMutable", "The given account is not mutable"),
+    3007: ("AccountOwnedByWrongProgram", "The given account is owned by a different program than expected"),
+    3008: ("InvalidProgramId", "Program ID was not as expected"),
+    3009: ("InvalidProgramExecutable", "Program account is not executable"),
+    3010: ("AccountNotSigner", "The given account did not sign"),
+    3011: ("AccountNotSystemOwned", "The given account is not owned by the system program"),
+    3012: ("AccountNotInitialized", "The program expected this account to be already initialized"),
+    3013: ("AccountNotProgramData", "The given account is not a program data account"),
+    3014: ("AccountNotAssociatedTokenAccount", "The given account is not the associated token account"),
+    3015: ("AccountSysvarMismatch", "The given public key does not match the required sysvar"),
+    3016: (
+        "AccountReallocExceedsLimit",
+        "The account reallocation exceeds the MAX_PERMITTED_DATA_INCREASE limit",
+    ),
+    3017: ("AccountDuplicateReallocs", "The account was duplicated for more than one reallocation"),
+    # Miscellaneous
+    4100: ("DeclaredProgramIdMismatch", "The declared program id does not match the actual program id"),
+    4101: (
+        "TryingToInitPayerAsProgramAccount",
+        "You cannot/should not initialize the payer account as a program account",
+    ),
+    4102: ("InvalidNumericConversion", "Error during numeric conversion"),
+    # Deprecated
+    5000: ("Deprecated", "The API being used is deprecated and should no longer be used"),
 }
 
 COMMON_DEX_ERRORS = {
@@ -48,7 +104,8 @@ SOLANA_NATIVE_ERRORS = {
 }
 
 CUSTOM_ERR_RE = re.compile(r"Custom\((\d+)\)")
-HEX_ERR_RE = re.compile(r"custom program error: (0x[0-9a-fA-F]+)")
+CUSTOM_KEY_RE = re.compile(r"['\"]Custom['\"]\s*:\s*(\d+)")
+HEX_ERR_RE = re.compile(r"custom program error: (0x[0-9a-fA-F]+)", re.IGNORECASE)
 
 
 def decode_solana_error(error_payload: Any, program_id: Optional[str] = None) -> ErrorInfo:
@@ -85,17 +142,17 @@ def decode_solana_error(error_payload: Any, program_id: Optional[str] = None) ->
         code = int(error_payload.strip())
     else:
         m_cust = CUSTOM_ERR_RE.search(err_str)
+        m_dict = CUSTOM_KEY_RE.search(err_str)
         if m_cust:
             code = int(m_cust.group(1))
-        elif "'Custom': " in err_str:
-            m_dict = re.search(r"['\"]Custom['\"]\s*:\s*(\d+)", err_str)
-            if m_dict:
-                code = int(m_dict.group(1))
+        elif m_dict:
+            # Matches both Python reprs ('Custom': 1) and raw RPC JSON ("Custom":1)
+            code = int(m_dict.group(1))
         else:
             m_hex = HEX_ERR_RE.search(err_str)
             if m_hex:
                 code = int(m_hex.group(1), 16)
-            elif err_str.strip().startswith("0x"):
+            elif err_str.strip().lower().startswith("0x"):
                 try:
                     code = int(err_str.strip(), 16)
                 except ValueError:

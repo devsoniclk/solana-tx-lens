@@ -46,7 +46,7 @@ Debugging Solana transaction simulation failures is notoriously frustrating. Whe
 - **Pre-flight MEV & Safety Guard**: Evaluates transaction health prior to broadcast. Flags CU exhaustion risks (>85% limit), slippage breaches (0x1771/6001), asymmetric token drains (sandwich/front-run detection), and missing priority fees.
 - **GitHub-Renderable Mermaid Diagrams**: Automatically exports execution call graphs into clean Mermaid sequence diagrams (`--mermaid`) and flowcharts (`--flowchart`).
 - **SPL Token Balance Mutations**: Calculates pre- vs. post-simulation token balance deltas (e.g. `-100.00 USDC`, `+1.25 SOL`) across all affected accounts.
-- **Human-Readable Error Decoding**: Translates Anchor standard error codes (100–500) and popular DEX custom error codes (e.g., `0x1771` / `6001` -> `SlippageExceeded`).
+- **Human-Readable Error Decoding**: Translates Anchor framework error codes (100–5000, e.g. `0x7d6` / `2006` -> `ConstraintSeeds`) and popular DEX custom error codes (e.g., `0x1771` / `6001` -> `SlippageExceeded`).
 - **Zero Heavy Dependencies**: Pure Python standard library (`urllib.request`), works with any standard Solana JSON-RPC endpoint.
 
 ---
