@@ -4,6 +4,7 @@ import base64
 import dataclasses
 import hashlib
 import json
+import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -137,6 +138,24 @@ class ProgramEventsReport:
         return json.dumps(self.to_dict(), indent=indent)
 
 
+# Runtime-written lines. Anything a program prints itself arrives behind
+# "Program log: ", so matching from the start keeps a msg!() from passing
+# itself off as an event, return value or invoke.
+_INVOKE_RE = re.compile(r"^Program (\S+) invoke \[(\d+)\]$")
+_EXIT_RE = re.compile(r"^Program (\S+) (?:success$|failed: )")
+_DATA_PREFIX = "Program data: "
+_RETURN_PREFIX = "Program return: "
+_LOG_PREFIX = "Program log: "
+
+
+def _b64(value: str) -> bytes:
+    """Strict base64 decode; malformed input decodes to no bytes."""
+    try:
+        return base64.b64decode(value, validate=True)
+    except (ValueError, TypeError):
+        return b""
+
+
 class AnchorEventDecoder:
     """
     Decodes Solana program execution logs, Anchor event logs (`Program data: <base64>`),
@@ -155,10 +174,7 @@ class AnchorEventDecoder:
         return disc_hex
 
     def decode_return_data(self, program_id: str, raw_base64: str) -> ProgramReturnData:
-        try:
-            raw_bytes = base64.b64decode(raw_base64)
-        except Exception:
-            raw_bytes = b""
+        raw_bytes = _b64(raw_base64)
 
         hex_data = raw_bytes.hex()
         as_utf8 = None
@@ -202,10 +218,7 @@ class AnchorEventDecoder:
         )
 
     def decode_anchor_event(self, raw_base64: str, current_program: Optional[str] = None) -> DecodedAnchorEvent:
-        try:
-            data = base64.b64decode(raw_base64)
-        except Exception:
-            data = b""
+        data = _b64(raw_base64)
 
         if len(data) < 8:
             return DecodedAnchorEvent(
@@ -255,38 +268,52 @@ class AnchorEventDecoder:
         )
 
     def decode_logs(self, logs: List[str]) -> ProgramEventsReport:
-        """Parses execution log lines for return data and Anchor events."""
+        """Parses execution log lines for return data and Anchor events.
+
+        Events are attributed to the program running when they were logged:
+        invokes push onto a stack and ``success``/``failed`` lines pop it, so
+        an event the caller emits after a CPI returns is the caller's.
+        """
         report = ProgramEventsReport()
-        current_program: Optional[str] = None
+        stack: List[str] = []
 
-        for log in logs:
-            if " invoke [" in log:
-                parts = log.split()
-                if len(parts) >= 2:
-                    current_program = parts[1]
-            elif " success" in log or " failed:" in log:
-                pass
+        for raw in logs:
+            log = raw.rstrip("\r\n") if isinstance(raw, str) else ""
+            current_program = stack[-1] if stack else None
 
-            if "Program return: " in log:
+            invoke = _INVOKE_RE.match(log)
+            if invoke:
+                stack.append(invoke.group(1))
+                continue
+
+            exited = _EXIT_RE.match(log)
+            if exited:
+                if exited.group(1) in stack:
+                    # Pop up to and including the program that finished.
+                    while stack and stack.pop() != exited.group(1):
+                        pass
+                continue
+
+            if log.startswith(_RETURN_PREFIX):
                 # Format: Program return: <program_id> <base64_data>
-                content = log.split("Program return: ", 1)[1].strip()
-                tokens = content.split()
+                tokens = log[len(_RETURN_PREFIX):].split()
                 if len(tokens) >= 2:
-                    prog_id = tokens[0]
-                    b64_val = tokens[1]
-                    report.return_data = self.decode_return_data(prog_id, b64_val)
+                    report.return_data = self.decode_return_data(tokens[0], tokens[1])
                     report.has_return_data = True
                 elif len(tokens) == 1 and current_program:
                     report.return_data = self.decode_return_data(current_program, tokens[0])
                     report.has_return_data = True
 
-            elif "Program data: " in log:
-                # Format: Program data: <base64_data>
-                b64_data = log.split("Program data: ", 1)[1].strip()
-                event = self.decode_anchor_event(b64_data, current_program=current_program)
-                report.anchor_events.append(event)
-            elif "Program log: " in log:
-                report.custom_logs.append(log.split("Program log: ", 1)[1].strip())
+            elif log.startswith(_DATA_PREFIX):
+                # Format: Program data: <base64> [<base64> ...] (one per
+                # sol_log_data slice). Anchor emits the event as the first.
+                tokens = log[len(_DATA_PREFIX):].split()
+                if tokens:
+                    event = self.decode_anchor_event(tokens[0], current_program=current_program)
+                    report.anchor_events.append(event)
+
+            elif log.startswith(_LOG_PREFIX):
+                report.custom_logs.append(log[len(_LOG_PREFIX):].strip())
 
         report.total_events_count = len(report.anchor_events)
         return report
