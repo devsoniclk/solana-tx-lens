@@ -512,6 +512,16 @@ class SolanaLensMCPServer:
                         "total_members": {"type": "integer", "description": "Total multisig committee size.", "default": 3},
                         "slashed_members": {"type": "array", "items": {"type": "string"}, "description": "List of slashed/Byzantine keys."},
                         "certificate": {"type": "object", "description": "Optional BFT consensus certificate."},
+                        "validators": {
+                            "type": "object",
+                            "additionalProperties": {"type": "string"},
+                            "description": "Pinned BFT validator set: agent ID to hex Ed25519 public key. With it, every precommit signature is checked.",
+                        },
+                        "validator_weights": {
+                            "type": "object",
+                            "additionalProperties": {"type": "integer"},
+                            "description": "Optional weight per pinned validator (default 1).",
+                        },
                     },
                 },
             },
@@ -812,7 +822,13 @@ class SolanaLensMCPServer:
                 threshold = int(arguments.get("threshold", 2))
                 total_members = int(arguments.get("total_members", 3))
                 slashed = arguments.get("slashed_members", [])
-                verifier = MultisigConsensusVerifier(threshold=threshold, total_members=total_members, slashed_members=slashed)
+                verifier = MultisigConsensusVerifier(
+                    threshold=threshold,
+                    total_members=total_members,
+                    slashed_members=slashed,
+                    validators=arguments.get("validators") or None,
+                    validator_weights=arguments.get("validator_weights") or None,
+                )
                 if "certificate" in arguments and arguments["certificate"]:
                     return verifier.verify_bft_certificate(arguments["certificate"])
                 signers = arguments.get("present_signers", [])

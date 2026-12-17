@@ -286,6 +286,13 @@ def main() -> None:
     p_ms.add_argument("--total", type=int, default=3, help="Total committee size.")
     p_ms.add_argument("--cert", default=None, help="Path to BFT consensus certificate JSON.")
     p_ms.add_argument("--slashed", default="", help="Comma-separated list of slashed pubkeys.")
+    p_ms.add_argument(
+        "--validators",
+        default=None,
+        help="JSON file pinning the BFT validator set: {agent_id: pubkey_hex} or "
+        "{agent_id: {\"public_key\": pubkey_hex, \"weight\": n}}. With it, every "
+        "precommit signature in --cert is checked.",
+    )
     p_ms.add_argument("--json", action="store_true", help="Output as JSON.")
 
     # Dynamic Priority Fee
@@ -951,11 +958,26 @@ def main() -> None:
     elif args.command == "multisig":
         from .multisig import MultisigConsensusVerifier, MultisigVerificationError
         slashed_list = [s.strip() for s in args.slashed.split(",") if s.strip()]
-        verifier = MultisigConsensusVerifier(
-            threshold=args.threshold,
-            total_members=args.total,
-            slashed_members=slashed_list,
-        )
+        validators, weights = {}, {}
+        if args.validators:
+            with open(args.validators, "r") as f:
+                for agent_id, entry in json.load(f).items():
+                    if isinstance(entry, dict):
+                        validators[agent_id] = entry["public_key"]
+                        weights[agent_id] = int(entry.get("weight", 1))
+                    else:
+                        validators[agent_id] = entry
+        try:
+            verifier = MultisigConsensusVerifier(
+                threshold=args.threshold,
+                total_members=args.total,
+                slashed_members=slashed_list,
+                validators=validators,
+                validator_weights=weights,
+            )
+        except ValueError as e:
+            print(f"Multisig Verification Failed: {e}")
+            sys.exit(1)
         if args.cert:
             with open(args.cert, "r") as f:
                 cert_data = json.load(f)
@@ -965,6 +987,8 @@ def main() -> None:
                     print(json.dumps(res, indent=2))
                 else:
                     print(f"BFT Certificate Verified: Quorum achieved ({res['committed_weight']}/{res['quorum_threshold']})")
+                    if not res["signatures_verified"]:
+                        print(f"Warning: {res['warning']}")
             except MultisigVerificationError as e:
                 print(f"Multisig Verification Failed: {e}")
                 sys.exit(1)
