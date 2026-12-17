@@ -231,6 +231,12 @@ class SolanaLensMCPServer:
                             "description": "Whether transaction is submitted in an atomic Jito MEV bundle.",
                             "default": False,
                         },
+                        "num_signatures": {
+                            "type": "integer",
+                            "description": "Signatures on the transaction; each adds the 5,000 lamport base fee (default: 1).",
+                            "default": 1,
+                            "minimum": 1,
+                        },
                     },
                 },
             },
@@ -681,8 +687,11 @@ class SolanaLensMCPServer:
                 cus = int(arguments.get("estimated_cus", 200_000))
                 tx_type = str(arguments.get("tx_type", "dex_swap"))
                 is_bundle = bool(arguments.get("is_bundle", False))
+                num_signatures = int(arguments.get("num_signatures", 1))
 
-                guide = generate_fee_guide(estimated_cus=cus, tx_type=tx_type, is_bundle=is_bundle)
+                guide = generate_fee_guide(
+                    estimated_cus=cus, tx_type=tx_type, is_bundle=is_bundle, num_signatures=num_signatures
+                )
                 return guide.to_dict()
 
             elif name == "solana_decode_events":

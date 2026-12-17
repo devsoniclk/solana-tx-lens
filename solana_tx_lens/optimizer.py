@@ -30,7 +30,32 @@ DEFAULT_PRIORITY_FEES_MICRO_LAMPORTS: Dict[str, int] = {
     "ultra": 500_000,   # 0.5 lamports / CU
 }
 
-BASE_SIGNATURE_FEE_LAMPORTS: int = 5_000  # Standard Solana signature fee
+BASE_SIGNATURE_FEE_LAMPORTS: int = 5_000  # Standard Solana fee per signature
+MAX_COMPUTE_UNIT_LIMIT: int = 1_400_000
+MICRO_LAMPORTS_PER_LAMPORT: int = 1_000_000
+
+
+def priority_fee_lamports(compute_unit_limit: int, micro_lamports_per_cu: int) -> int:
+    """Priority fee the runtime charges, in lamports.
+
+    The validator multiplies the requested limit by the price and rounds the
+    result *up* to a whole lamport, so this does the same in exact integers.
+    """
+    product = max(0, int(compute_unit_limit)) * max(0, int(micro_lamports_per_cu))
+    return (product + MICRO_LAMPORTS_PER_LAMPORT - 1) // MICRO_LAMPORTS_PER_LAMPORT
+
+
+def transaction_fee_lamports(
+    compute_unit_limit: int,
+    micro_lamports_per_cu: int,
+    num_signatures: int = 1,
+) -> int:
+    """Base fee for every signature plus the priority fee, in lamports."""
+    if num_signatures < 1:
+        raise ValueError("A transaction has at least one signature")
+    return BASE_SIGNATURE_FEE_LAMPORTS * int(num_signatures) + priority_fee_lamports(
+        compute_unit_limit, micro_lamports_per_cu
+    )
 
 
 def optimize_compute_budget(
@@ -64,11 +89,10 @@ def optimize_compute_budget(
     fee_tiers = dict(custom_priority_fees or DEFAULT_PRIORITY_FEES_MICRO_LAMPORTS)
 
     # Calculate total transaction fee in SOL for each priority tier:
-    # Total Fee (lamports) = BASE (5,000) + (recommended_limit * micro_lamports / 1,000,000)
+    # Total Fee (lamports) = BASE (5,000) + ceil(recommended_limit * micro_lamports / 1,000,000)
     tx_fees_sol: Dict[str, float] = {}
     for tier, micro_lamports in fee_tiers.items():
-        priority_fee_lamports = int((recommended * micro_lamports) / 1_000_000)
-        total_lamports = BASE_SIGNATURE_FEE_LAMPORTS + priority_fee_lamports
+        total_lamports = transaction_fee_lamports(recommended, micro_lamports)
         tx_fees_sol[tier] = round(total_lamports / 1_000_000_000, 9)
 
     if simulated_cus <= 0:

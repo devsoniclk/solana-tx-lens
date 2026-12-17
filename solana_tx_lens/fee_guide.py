@@ -4,7 +4,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .optimizer import BASE_SIGNATURE_FEE_LAMPORTS, DEFAULT_PRIORITY_FEES_MICRO_LAMPORTS
+from .optimizer import MAX_COMPUTE_UNIT_LIMIT, transaction_fee_lamports
 
 
 @dataclass
@@ -37,6 +37,7 @@ class SolanaFeeGuide:
     tx_type: str  # "transfer", "dex_swap", "arbitrage", "nft_mint", "generic"
     estimated_cus: int
     recommended_cu_limit: int
+    num_signatures: int = 1
     priority_fee_tiers: List[PriorityFeeTier] = field(default_factory=list)
     jito_tip_tiers: List[JitoTipTier] = field(default_factory=list)
     recommendation: str = ""
@@ -65,27 +66,38 @@ JITO_TIP_CONFIG = [
 ]
 
 
+def _sol(lamports: int) -> str:
+    return f"{lamports / 1_000_000_000:.6f}"
+
+
 def generate_fee_guide(
     estimated_cus: int = 200_000,
     tx_type: str = "dex_swap",
     is_bundle: bool = False,
     safety_buffer_pct: float = 0.15,
+    num_signatures: int = 1,
 ) -> SolanaFeeGuide:
     """
     Generates dynamic multi-tier priority fee and Jito MEV tip recommendations
     calibrated to transaction type, compute allocation, and target inclusion urgency.
+
+    Totals include the 5,000 lamport base fee for each of ``num_signatures``
+    and the priority fee rounded up to a whole lamport, as the runtime does.
     """
+    if num_signatures < 1:
+        raise ValueError("num_signatures must be at least 1")
+    if safety_buffer_pct < 0:
+        raise ValueError("safety_buffer_pct cannot be negative")
     if estimated_cus <= 0:
         estimated_cus = 200_000
 
     buffered = int(estimated_cus * (1.0 + safety_buffer_pct))
     recommended_limit = ((buffered + 999) // 1000) * 1000
-    recommended_limit = max(1_000, min(recommended_limit, 1_400_000))
+    recommended_limit = max(1_000, min(recommended_limit, MAX_COMPUTE_UNIT_LIMIT))
 
     priority_tiers: List[PriorityFeeTier] = []
     for tier_name, pctl, micro_lamports, desc in PRIORITY_TIER_CONFIG:
-        p_fee_lamports = int((recommended_limit * micro_lamports) / 1_000_000)
-        tot_lamports = BASE_SIGNATURE_FEE_LAMPORTS + p_fee_lamports
+        tot_lamports = transaction_fee_lamports(recommended_limit, micro_lamports, num_signatures)
         priority_tiers.append(
             PriorityFeeTier(
                 tier=tier_name,
@@ -96,6 +108,7 @@ def generate_fee_guide(
                 description=desc,
             )
         )
+    tier_total = {t.tier: t.total_fee_lamports for t in priority_tiers}
 
     jito_tiers: List[JitoTipTier] = []
     for tier_name, tip_lamports, prob, desc in JITO_TIP_CONFIG:
@@ -122,7 +135,7 @@ def generate_fee_guide(
     elif tx_type == "dex_swap":
         rec = (
             f"DEX Swap execution: Set ComputeUnitLimit to {recommended_limit:,} CUs. Use 'high' tier "
-            f"(100,000 micro-lamports/CU = ~0.000025 SOL total) or private Jito bundle to prevent frontrunning."
+            f"(100,000 micro-lamports/CU = {_sol(tier_total['high'])} SOL total) or private Jito bundle to prevent frontrunning."
         )
         cli_inst = (
             f"ComputeBudgetProgram.setComputeUnitLimit({{ units: {recommended_limit} }});\n"
@@ -139,7 +152,7 @@ def generate_fee_guide(
     elif tx_type == "nft_mint":
         rec = (
             f"NFT Mint / Competitive State: Set ComputeUnitLimit to {recommended_limit:,} CUs with 'ultra' "
-            f"(500,000 micro-lamports/CU) to compete for block write locks."
+            f"(500,000 micro-lamports/CU = {_sol(tier_total['ultra'])} SOL total) to compete for block write locks."
         )
         cli_inst = (
             f"ComputeBudgetProgram.setComputeUnitLimit({{ units: {recommended_limit} }});\n"
@@ -148,17 +161,24 @@ def generate_fee_guide(
     else:
         rec = (
             f"Standard Transaction: Set ComputeUnitLimit to {recommended_limit:,} CUs with 'medium' "
-            f"(25,000 micro-lamports/CU = ~0.000010 SOL total)."
+            f"(25,000 micro-lamports/CU = {_sol(tier_total['medium'])} SOL total)."
         )
         cli_inst = (
             f"ComputeBudgetProgram.setComputeUnitLimit({{ units: {recommended_limit} }});\n"
             f"ComputeBudgetProgram.setComputeUnitPrice({{ microLamports: 25_000 }});"
         )
 
+    if estimated_cus > MAX_COMPUTE_UNIT_LIMIT:
+        rec = (
+            f"Warning: {estimated_cus:,} CUs is above the {MAX_COMPUTE_UNIT_LIMIT:,} CU per-transaction "
+            f"maximum, so this transaction cannot succeed as one transaction; split it. " + rec
+        )
+
     return SolanaFeeGuide(
         tx_type=tx_type,
         estimated_cus=estimated_cus,
         recommended_cu_limit=recommended_limit,
+        num_signatures=num_signatures,
         priority_fee_tiers=priority_tiers,
         jito_tip_tiers=jito_tiers,
         recommendation=rec,
