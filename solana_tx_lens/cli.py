@@ -183,6 +183,7 @@ def main() -> None:
     p_fg.add_argument("--cus", type=int, default=200_000, help="Estimated compute units consumed (default: 200,000).")
     p_fg.add_argument("--type", default="dex_swap", choices=["transfer", "dex_swap", "arbitrage", "nft_mint", "generic"], help="Transaction archetype.")
     p_fg.add_argument("--bundle", action="store_true", help="Calculate fees for Jito MEV bundle.")
+    p_fg.add_argument("--signatures", type=int, default=1, help="Signatures on the transaction; each adds the 5,000 lamport base fee (default: 1).")
     p_fg.add_argument("--json", action="store_true", help="Output fee guide as JSON.")
 
     # decode-events command
@@ -525,7 +526,11 @@ def main() -> None:
             print("==================================================")
 
     elif args.command == "fee-guide":
-        guide = generate_fee_guide(estimated_cus=args.cus, tx_type=args.type, is_bundle=args.bundle)
+        if args.signatures < 1:
+            parser.error("--signatures must be at least 1")
+        guide = generate_fee_guide(
+            estimated_cus=args.cus, tx_type=args.type, is_bundle=args.bundle, num_signatures=args.signatures
+        )
         if args.json:
             print(json.dumps(guide.to_dict(), indent=2))
         else:
@@ -540,7 +545,7 @@ def main() -> None:
             print(f"  {'Tier':<8} | {'Percentile':<10} | {'µ-lamports/CU':<14} | {'Total Fee (SOL)'}")
             print("  " + "-" * 55)
             for pt in guide.priority_fee_tiers:
-                print(f"  {pt.tier:<8} | {pt.percentile}th       | {pt.micro_lamports_per_cu:<14,d} | {pt.total_fee_sol:.6f} SOL")
+                print(f"  {pt.tier:<8} | {pt.percentile}th       | {pt.micro_lamports_per_cu:<14,d} | {pt.total_fee_sol:.9f} SOL")
 
             print("\nJito MEV Tip Tiers (Private Leader Submission):")
             print(f"  {'Tier':<18} | {'Tip (SOL)':<12} | {'Landing Prob':<12} | {'Tip Lamports'}")

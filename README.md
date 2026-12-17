@@ -206,9 +206,6 @@ sol-lens route simulation_dump.json
 sol-lens route simulation_dump.json --mermaid
 sol-lens route simulation_dump.json --ascii
 
-# Generate dynamic priority fees and Jito tips guide
-sol-lens fee-guide simulation_dump.json --rpc https://api.mainnet-beta.solana.com
-
 # Decode Anchor event logs and program return data
 sol-lens decode-events simulation_dump.json
 
@@ -230,6 +227,7 @@ sol-lens verify-policy simulation_dump.json --rules rules.json
 # Generate dynamic priority fee tiers and Jito tip guide
 sol-lens fee-guide --cus 180000 --type dex_swap
 sol-lens fee-guide --cus 250000 --bundle
+sol-lens fee-guide --cus 180000 --signatures 2   # totals include 5,000 lamports per signature
 
 # Compute optimal Compute Budget limit and priority fee tiers
 sol-lens optimize 45000
