@@ -345,3 +345,9 @@ Measured on Apple Silicon (M5 Air):
 
 ## 13. License
 Distributed under the [Apache-2.0 License](LICENSE). Copyright 2026 Lakshitha Dananjaya (`devsoniclk`).
+
+## Tests
+
+```bash
+python3 -m pytest
+```
