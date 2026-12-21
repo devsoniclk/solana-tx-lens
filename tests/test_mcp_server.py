@@ -517,3 +517,39 @@ def test_mcp_unknown_tool():
     }
     resp = server.handle_request(req)
     assert resp["result"]["isError"] is True
+
+
+def _call(server, name, arguments):
+    return server.handle_request(
+        {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+    )
+
+
+def test_mcp_successful_simulation_is_not_flagged_as_error():
+    # solana_simulate always returns an "error" key (None when the
+    # transaction succeeded), which must not mark the call as failed.
+    sim = {
+        "unitsConsumed": 1_000,
+        "err": None,
+        "logs": [
+            "Program 11111111111111111111111111111111 invoke [1]",
+            "Program 11111111111111111111111111111111 success",
+        ],
+    }
+    resp = _call(SolanaLensMCPServer(), "solana_simulate", {"target": json.dumps(sim)})
+    assert resp["result"]["success"] is True
+    assert resp["result"]["isError"] is False
+
+
+def test_mcp_failed_transaction_report_is_not_a_tool_error():
+    # Inspecting a reverted transaction is a successful tool call; the
+    # decoded transaction error is part of the result.
+    sim = {"unitsConsumed": 5_000, "err": {"InstructionError": [0, {"Custom": 6001}]}, "logs": []}
+    resp = _call(SolanaLensMCPServer(), "solana_simulate", {"target": json.dumps(sim)})
+    assert resp["result"]["error"]["name"] == "SlippageExceeded"
+    assert resp["result"]["isError"] is False
+
+
+def test_mcp_tool_exception_is_flagged_as_error():
+    resp = _call(SolanaLensMCPServer(), "solana_optimize_cu", {})
+    assert resp["result"]["isError"] is True
