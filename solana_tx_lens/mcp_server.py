@@ -895,7 +895,11 @@ class SolanaLensMCPServer:
                     "text": json.dumps(res, indent=2),
                 }
             ]
-            result_payload["isError"] = "error" in res if isinstance(res, dict) else False
+            # Tool failures are reported as {"error": "<message>"}. Some
+            # results carry an "error" field of their own (solana_simulate
+            # returns the decoded transaction error, or None), so only a
+            # string message marks the call as failed.
+            result_payload["isError"] = isinstance(res, dict) and isinstance(res.get("error"), str)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
