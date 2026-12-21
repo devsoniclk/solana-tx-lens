@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
@@ -22,6 +23,7 @@ from .guard import assess_simulation_health
 from .html_report import render_bundle_html_report, render_html_report
 from .idl_decoder import AnchorIDLRegistry, get_default_idl_registry
 from .mev_radar import scan_mev_vulnerabilities
+from .models import AccountDiff, CPIInvocation, ErrorInfo, SimulationResult, TokenBalanceDiff
 from .optimizer import optimize_compute_budget
 from .policy import verify_simulation_policy
 from .route_analyzer import analyze_swap_route
@@ -34,6 +36,40 @@ from .priority_fee import DynamicFeeOptimizer
 from .token_extensions import inspect_token_extensions
 from .visualizer import render_cpi_mermaid_flowchart, render_cpi_mermaid_sequence
 from .zero_copy import audit_zero_copy_layout, benchmark_zero_copy_cu
+
+
+def _pick_fields(cls: Any, item: Dict[str, Any]) -> Any:
+    names = {f.name for f in dataclasses.fields(cls)}
+    return cls(**{k: v for k, v in item.items() if k in names})
+
+
+def _cpi_from_dict(item: Dict[str, Any]) -> CPIInvocation:
+    node = _pick_fields(CPIInvocation, {k: v for k, v in item.items() if k != "children"})
+    node.children = [_cpi_from_dict(c) for c in item.get("children") or [] if isinstance(c, dict)]
+    return node
+
+
+def _simulation_result_from_dict(data: Dict[str, Any]) -> SimulationResult:
+    """Rebuilds a SimulationResult serialized with to_dict() / to_json()."""
+    if not isinstance(data, dict):
+        raise ValueError("simulation_json must be a JSON object.")
+    err = data.get("error")
+    if isinstance(err, dict):
+        error: Optional[ErrorInfo] = _pick_fields(ErrorInfo, err)
+    elif err:
+        error = decode_solana_error(err)
+    else:
+        error = None
+    return SimulationResult(
+        success=bool(data.get("success", error is None)),
+        total_compute_units=int(data.get("total_compute_units") or 0),
+        max_compute_units=int(data.get("max_compute_units") or 200_000),
+        cpi_roots=[_cpi_from_dict(r) for r in data.get("cpi_roots") or [] if isinstance(r, dict)],
+        account_diffs=[_pick_fields(AccountDiff, d) for d in data.get("account_diffs") or [] if isinstance(d, dict)],
+        token_diffs=[_pick_fields(TokenBalanceDiff, d) for d in data.get("token_diffs") or [] if isinstance(d, dict)],
+        error=error,
+        raw_logs=[str(line) for line in data.get("raw_logs") or []],
+    )
 
 
 class SolanaLensMCPServer:
@@ -609,14 +645,7 @@ class SolanaLensMCPServer:
                     res = self.simulator.parse_raw_simulation(data)
                     health = res.health
                 else:
-                    # Construct minimal check
-                    health = assess_simulation_health(
-                        data.get("unitsConsumed", data.get("total_compute_units", 0)),
-                        data.get("account_diffs", []),
-                        data.get("token_diffs", []),
-                        data.get("logs", []),
-                        data.get("error"),
-                    )
+                    health = assess_simulation_health(_simulation_result_from_dict(data))
                 return {
                     "status": health.status if health else "UNKNOWN",
                     "cu_utilization_pct": health.cu_utilization_pct if health else 0.0,
