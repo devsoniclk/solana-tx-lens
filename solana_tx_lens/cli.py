@@ -453,7 +453,7 @@ def main() -> None:
             pass
 
         sim = SolanaSimulator(rpc_url=args.rpc)
-        if sim_val:
+        if sim_val is not None:
             res = sim.parse_raw_simulation(sim_val)
         else:
             res = sim.simulate_encoded_transaction(args.target)
@@ -497,7 +497,7 @@ def main() -> None:
             pass
 
         sim = SolanaSimulator(rpc_url=args.rpc)
-        if sim_val:
+        if sim_val is not None:
             res = sim.parse_raw_simulation(sim_val)
         else:
             res = sim.simulate_encoded_transaction(args.target)
@@ -619,7 +619,7 @@ def main() -> None:
             pass
 
         sim = SolanaSimulator(rpc_url=args.rpc)
-        res = sim.parse_raw_simulation(sim_val) if sim_val else sim.simulate_encoded_transaction(args.target)
+        res = sim.parse_raw_simulation(sim_val) if sim_val is not None else sim.simulate_encoded_transaction(args.target)
         stress_rep = stress_test_simulation(res, configured_cu_limit=args.cu_limit, observed_slippage_bps=args.slippage)
 
         if args.json:
@@ -809,7 +809,7 @@ def main() -> None:
             pass
 
         sim = SolanaSimulator(rpc_url=args.rpc)
-        if sim_val:
+        if sim_val is not None:
             res = sim.parse_raw_simulation(sim_val)
         else:
             res = sim.simulate_encoded_transaction(args.target)
@@ -1042,7 +1042,7 @@ def main() -> None:
             pass
 
         sim = SolanaSimulator(rpc_url=args.rpc)
-        if sim_val:
+        if sim_val is not None:
             res = sim.parse_raw_simulation(sim_val)
         else:
             res = sim.simulate_encoded_transaction(args.target)

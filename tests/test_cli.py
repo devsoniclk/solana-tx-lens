@@ -618,3 +618,34 @@ def test_cli_compression_subcommand():
     assert "Max Depth:           14 (Capacity: 16,384 leaves)" in res.stdout
     assert "MTU Safe:            True" in res.stdout
 
+
+
+def _forbid_network(monkeypatch):
+    def no_network(*args, **kwargs):
+        raise AssertionError("the CLI contacted the RPC endpoint")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+
+
+def test_cli_simulate_empty_json_file_is_parsed_offline(tmp_path, monkeypatch, capsys):
+    from solana_tx_lens.cli import main
+
+    empty = tmp_path / "empty.json"
+    empty.write_text("{}")
+    _forbid_network(monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "simulate", str(empty), "--json"])
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["total_compute_units"] == 0
+
+
+def test_cli_simulate_mistyped_path_is_not_sent_to_rpc(tmp_path, monkeypatch):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    _forbid_network(monkeypatch)
+    missing = str(tmp_path / "simulaton_dump.json")
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "mev-radar", missing])
+    with pytest.raises(ValueError, match="base64"):
+        main()
