@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 from .contention import audit_account_contention
@@ -59,6 +60,11 @@ class SolanaSimulator:
                 },
             ],
         }
+
+        # urllib also opens file://, ftp:// and data: URLs; only talk JSON-RPC
+        # over HTTP(S) so a supplied rpc_url cannot read local files.
+        if urllib.parse.urlsplit(self.rpc_url).scheme.lower() not in ("http", "https"):
+            raise ValueError(f"rpc_url must be an http:// or https:// URL, got {self.rpc_url!r}")
 
         req = urllib.request.Request(
             self.rpc_url,
