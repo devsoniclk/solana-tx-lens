@@ -910,6 +910,8 @@ class SolanaLensMCPServer:
             return self._error_response(msg_id, -32602, "Invalid params: expected an object.")
 
         if method == "initialize":
+            from . import __version__  # imported here: the package imports this module first
+
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -918,7 +920,7 @@ class SolanaLensMCPServer:
                     "capabilities": {"tools": {}},
                     "serverInfo": {
                         "name": "solana-tx-lens-mcp",
-                        "version": "0.8.0",
+                        "version": __version__,
                     },
                 },
             }

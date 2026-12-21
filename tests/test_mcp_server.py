@@ -18,7 +18,10 @@ def test_mcp_initialize():
     assert resp["id"] == 1
     assert resp["result"]["protocolVersion"] == "2024-11-05"
     assert resp["result"]["serverInfo"]["name"] == "solana-tx-lens-mcp"
-    assert resp["result"]["serverInfo"]["version"] == "0.8.0"
+    # serverInfo carries the installed package version, not a hardcoded one.
+    import solana_tx_lens
+
+    assert resp["result"]["serverInfo"]["version"] == solana_tx_lens.__version__
 
 
 def test_mcp_tools_list():
