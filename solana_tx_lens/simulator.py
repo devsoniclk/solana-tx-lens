@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import urllib.parse
 import urllib.request
@@ -16,6 +18,11 @@ from .optimizer import optimize_compute_budget
 from .route_analyzer import analyze_swap_route
 from .snapshot import create_account_snapshot_delta
 from .stress_tester import stress_test_simulation
+
+# Smallest legacy transaction on the wire: signature count (1) + one
+# signature (64) + header (3) + account count (1) + fee payer (32) +
+# recent blockhash (32) + instruction count (1).
+MIN_TRANSACTION_BYTES = 134
 
 
 def _innermost_failed(nodes: List[CPIInvocation]) -> Optional[CPIInvocation]:
@@ -43,6 +50,14 @@ class SolanaSimulator:
         """
         Submits simulateTransaction to the RPC endpoint and decodes the result.
         """
+        try:
+            raw_tx = base64.b64decode(tx_base64, validate=True)
+        except (binascii.Error, ValueError, TypeError):
+            raw_tx = b""
+        if len(raw_tx) < MIN_TRANSACTION_BYTES:
+            preview = tx_base64 if len(str(tx_base64)) <= 64 else f"{str(tx_base64)[:61]}..."
+            raise ValueError(f"Expected a base64 encoded transaction, got {preview!r}")
+
         payload = {
             "jsonrpc": "2.0",
             "id": 1,
