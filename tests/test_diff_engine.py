@@ -60,3 +60,42 @@ def test_parse_token_transfers_from_logs():
     transfers = parse_token_transfers_from_logs(logs)
     assert len(transfers) == 1
     assert transfers[0].delta == 15000000.0
+
+
+def _rpc_token_balance(raw_amount, decimals=9):
+    ui = int(raw_amount) / 10**decimals
+    return {
+        "accountIndex": 2,
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "Owner1111111111111111111111111111111111111",
+        "uiTokenAmount": {
+            "amount": raw_amount,
+            "decimals": decimals,
+            "uiAmount": ui,
+            "uiAmountString": str(ui),
+        },
+    }
+
+
+def test_compute_token_diffs_uses_exact_raw_amounts():
+    # uiAmount is an f64. On a 12.3M token balance with 9 decimals a one unit
+    # change is below float resolution and the transfer used to vanish.
+    diffs = compute_token_diffs(
+        [_rpc_token_balance("12345678901234567")], [_rpc_token_balance("12345678901234568")]
+    )
+    assert len(diffs) == 1
+    assert diffs[0].delta == 1e-9
+
+
+def test_compute_token_diffs_delta_is_not_skewed_by_float_rounding():
+    diffs = compute_token_diffs(
+        [_rpc_token_balance("9000000000000000001")], [_rpc_token_balance("9000000000000500001")]
+    )
+    assert diffs[0].delta == 0.0005
+
+
+def test_compute_token_diffs_raw_amount_for_new_account():
+    diffs = compute_token_diffs([], [_rpc_token_balance("1500000", decimals=6)])
+    assert diffs[0].pre_amount == 0.0
+    assert diffs[0].post_amount == 1.5
+    assert diffs[0].delta == 1.5

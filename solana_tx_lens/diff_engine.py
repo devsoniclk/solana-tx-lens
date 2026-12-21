@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from .models import AccountDiff, TokenBalanceDiff
 
@@ -51,6 +52,14 @@ def compute_account_diffs(
     return diffs
 
 
+def _raw_amount(ui_amount: Dict[str, Any]) -> Optional[int]:
+    """The exact integer token amount from a uiTokenAmount object, if present."""
+    try:
+        return int(ui_amount["amount"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def compute_token_diffs(
     pre_token_balances: List[Dict[str, Any]], post_token_balances: List[Dict[str, Any]]
 ) -> List[TokenBalanceDiff]:
@@ -92,9 +101,20 @@ def compute_token_diffs(
 
         decimals = post_ui.get("decimals") or pre_ui.get("decimals", 0)
 
-        pre_amt = float(pre_ui.get("uiAmount") or 0.0)
-        post_amt = float(post_ui.get("uiAmount") or 0.0)
-        delta = round(post_amt - pre_amt, decimals if decimals else 6)
+        # Prefer the exact integer "amount" strings: uiAmount is a float and
+        # loses small changes on large balances. A side with no entry (account
+        # created or closed) holds zero.
+        pre_raw = _raw_amount(pre_ui) if pre else 0
+        post_raw = _raw_amount(post_ui) if post else 0
+        if pre_raw is not None and post_raw is not None and isinstance(decimals, int):
+            scale = Decimal(10) ** decimals
+            pre_amt = float(Decimal(pre_raw) / scale)
+            post_amt = float(Decimal(post_raw) / scale)
+            delta = float(Decimal(post_raw - pre_raw) / scale)
+        else:
+            pre_amt = float(pre_ui.get("uiAmount") or 0.0)
+            post_amt = float(post_ui.get("uiAmount") or 0.0)
+            delta = round(post_amt - pre_amt, decimals if decimals else 6)
 
         if delta != 0.0:
             diffs.append(
