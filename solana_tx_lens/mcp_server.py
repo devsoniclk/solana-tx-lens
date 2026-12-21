@@ -885,10 +885,22 @@ class SolanaLensMCPServer:
         except Exception as e:
             return {"error": str(e)}
 
+    @staticmethod
+    def _error_response(msg_id: Any, code: int, message: str) -> Dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
     def handle_request(self, req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if not isinstance(req, dict):
+            return self._error_response(None, -32600, "Invalid Request: expected a JSON object.")
         msg_id = req.get("id")
         method = req.get("method")
-        params = req.get("params", {})
+        if not isinstance(method, str):
+            return self._error_response(msg_id, -32600, "Invalid Request: missing method.")
+        params = req.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            return self._error_response(msg_id, -32602, "Invalid params: expected an object.")
 
         if method == "initialize":
             return {
@@ -915,7 +927,13 @@ class SolanaLensMCPServer:
 
         elif method == "tools/call":
             tool_name = params.get("name")
-            tool_args = params.get("arguments", {})
+            if not isinstance(tool_name, str):
+                return self._error_response(msg_id, -32602, "Invalid params: missing tool name.")
+            tool_args = params.get("arguments")
+            if tool_args is None:
+                tool_args = {}
+            if not isinstance(tool_args, dict):
+                return self._error_response(msg_id, -32602, "Invalid params: arguments must be an object.")
             res = self.handle_tool_call(tool_name, tool_args)
             result_payload = dict(res) if isinstance(res, dict) else {}
             result_payload["content"] = [
@@ -969,7 +987,11 @@ class SolanaLensMCPServer:
                 sys.stdout.flush()
                 continue
 
-            resp = self.handle_request(req)
+            try:
+                resp = self.handle_request(req)
+            except Exception as e:  # keep serving after an unexpected failure
+                msg_id = req.get("id") if isinstance(req, dict) else None
+                resp = self._error_response(msg_id, -32603, f"Internal error: {e}")
             if resp is not None:
                 sys.stdout.write(json.dumps(resp) + "\n")
                 sys.stdout.flush()
