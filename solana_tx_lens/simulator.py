@@ -36,6 +36,25 @@ def _innermost_failed(nodes: List[CPIInvocation]) -> Optional[CPIInvocation]:
     return None
 
 
+def _unwrap_rpc_response(payload: Any) -> Any:
+    """Returns the simulation value from a saved simulateTransaction response.
+
+    Accepts the full JSON-RPC response ({"jsonrpc", "result": {"context",
+    "value"}}), its result object ({"context", "value"}) or the value itself.
+    """
+    if not isinstance(payload, dict) or "logs" in payload or "err" in payload:
+        return payload
+    if "jsonrpc" in payload and "error" in payload:
+        raise RuntimeError(f"RPC simulation call failed: {payload['error']}")
+    result = payload.get("result")
+    if isinstance(result, dict):
+        payload = result
+    value = payload.get("value")
+    if isinstance(value, dict) and "context" in payload:
+        return value
+    return payload
+
+
 class SolanaSimulator:
     """
     Headless Solana transaction simulator and diagnostic client.
@@ -109,6 +128,7 @@ class SolanaSimulator:
         including account diffs, token balance deltas, pre-flight security health checks,
         dynamic compute budget optimization, and write-lock contention audit.
         """
+        sim_value = _unwrap_rpc_response(sim_value)
         logs = sim_value.get("logs", []) or []
         err = sim_value.get("err")
         units_consumed = sim_value.get("unitsConsumed", 0)
