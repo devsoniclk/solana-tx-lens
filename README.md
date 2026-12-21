@@ -56,7 +56,7 @@ Debugging Solana transaction simulation failures is notoriously frustrating. Whe
 ---
 
 ## 4. Key Features
-- **MCP Server for AI Agents**: Plug-and-play JSON-RPC 2.0 interface for AI trading and coding agents (22 tools).
+- **MCP Server for AI Agents**: Plug-and-play JSON-RPC 2.0 interface for AI trading and coding agents (25 tools).
 - **Zero-Copy Memory Auditor**: Enforce Anchor zero_copy alignment and eliminate heap allocations on Solana BPF.
 - **Dynamic Anchor IDL Engine**: Decode arbitrary custom program instructions, accounts, and events without local workspace.
 - **CU Flamegraph Visualizer**: Standalone dark-mode SVG flamegraph and exclusive CU hotspot bottleneck locator.
@@ -159,6 +159,9 @@ Available MCP Tools:
 - `solana_generate_flamegraph`: Hierarchical CU execution tree and flamegraph from simulation logs.
 - `solana_export_flamegraph_svg`: Generate standalone responsive dark-mode SVG flamegraph.
 - `solana_audit_compression`: Audit SPL Concurrent Merkle Tree canopy depth, buffer size, capacity, and MTU footprint.
+- `solana_attest_simulation`: Attest simulation telemetry into an `agent-witness` deliberation step or receipt.
+- `solana_simulate_multisig_consensus`: Verify multisig signer thresholds or BFT consensus certificates before simulation.
+- `solana_predict_priority_fee`: Predict priority fees across P50, P75, P90 and P99 from account write-lock contention.
 
 ---
 
@@ -204,7 +207,6 @@ sol-lens mev-radar simulation_dump.json --slippage 300
 # Analyze multi-hop DEX swap route and render ASCII pipeline or Mermaid flow
 sol-lens route simulation_dump.json
 sol-lens route simulation_dump.json --mermaid
-sol-lens route simulation_dump.json --ascii
 
 # Decode Anchor event logs and program return data
 sol-lens decode-events simulation_dump.json
@@ -228,6 +230,12 @@ sol-lens verify-policy simulation_dump.json --rules rules.json
 sol-lens fee-guide --cus 180000 --type dex_swap
 sol-lens fee-guide --cus 250000 --bundle
 sol-lens fee-guide --cus 180000 --signatures 2   # totals include 5,000 lamports per signature
+
+# Predict contention-aware priority fees across inclusion percentiles
+sol-lens priority-fee --accounts 675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8 --cu 180000
+
+# Verify a multisig signer threshold
+sol-lens multisig --signers <PUBKEY_A>,<PUBKEY_B> --threshold 2 --total 3
 
 # Compute optimal Compute Budget limit and priority fee tiers
 sol-lens optimize 45000
@@ -331,7 +339,7 @@ Measured on Apple Silicon (M5 Air):
 - [x] Account write-lock contention & Sealevel parallelism auditor (`audit_account_contention`).
 - [x] Self-contained dark-mode interactive HTML diagnostic dossier (`to_html()`).
 - [x] Atomic Jito / MEV Bundle Simulator & Tip Analyzer (`BundleSimulator`).
-- [x] Model Context Protocol (MCP) Server (`SolanaLensMCPServer`, `sol-lens mcp`, 22 tools).
+- [x] Model Context Protocol (MCP) Server (`SolanaLensMCPServer`, `sol-lens mcp`, 25 tools).
 - [x] Token-2022 Extensions & Transfer Hook Auditor (`inspect_token_extensions`).
 - [x] Sealevel Access List & Address Lookup Table (LUT) Optimizer (`analyze_access_list`).
 - [x] Pre-Flight Declarative Safety Policy Guardrails (`verify_simulation_policy`).
