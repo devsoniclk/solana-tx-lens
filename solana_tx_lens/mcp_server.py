@@ -203,7 +203,7 @@ class SolanaLensMCPServer:
                         },
                         "output_path": {
                             "type": "string",
-                            "description": "Path to write the HTML dossier (e.g. 'dossier.html').",
+                            "description": "Path to write the HTML dossier; must end in .html or .htm (e.g. 'dossier.html').",
                         },
                     },
                     "required": ["simulation_json", "output_path"],
@@ -663,7 +663,11 @@ class SolanaLensMCPServer:
 
             elif name == "solana_generate_dossier":
                 sim_json = arguments["simulation_json"]
-                out_path = arguments["output_path"]
+                out_path = str(arguments["output_path"])
+                # The path comes from the agent, so only ever write an HTML
+                # file and never through a symlink.
+                if not out_path.lower().endswith((".html", ".htm")):
+                    raise ValueError("output_path must end in .html or .htm")
                 data = json.loads(sim_json)
 
                 if "transaction_count" in data or "jito_tip" in data:
@@ -675,7 +679,10 @@ class SolanaLensMCPServer:
                     res = self.simulator.parse_raw_simulation(data)
                     html = render_html_report(res)
 
-                with open(out_path, "w", encoding="utf-8") as f:
+                flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+                if os.path.islink(out_path):
+                    raise ValueError("output_path must not be a symbolic link")
+                with os.fdopen(os.open(out_path, flags, 0o644), "w", encoding="utf-8") as f:
                     f.write(html)
 
                 return {
