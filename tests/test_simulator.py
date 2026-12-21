@@ -69,3 +69,32 @@ def test_token_2022_shares_spl_token_codes():
     err = decode_solana_error("custom program error: 0x11", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
     assert err.error_type == "Token"
     assert err.name == "AccountFrozen"
+
+
+def test_simulate_refuses_non_http_rpc_url(tmp_path):
+    # urllib also opens file:// (and ftp://, data:) URLs. An RPC URL taken
+    # from an agent must not turn the simulator into a local file reader.
+    import json
+
+    import pytest
+
+    secret = tmp_path / "secrets.json"
+    secret.write_text(json.dumps({"error": "TOP-SECRET-VALUE"}))
+    sim = SolanaSimulator(rpc_url=secret.as_uri())
+    with pytest.raises(ValueError) as excinfo:
+        sim.simulate_encoded_transaction("AQ==")
+    assert "TOP-SECRET-VALUE" not in str(excinfo.value)
+
+
+def test_mcp_simulate_rejects_file_rpc_url(tmp_path):
+    import json
+
+    from solana_tx_lens.mcp_server import SolanaLensMCPServer
+
+    secret = tmp_path / "secrets.json"
+    secret.write_text(json.dumps({"error": "TOP-SECRET-VALUE"}))
+    res = SolanaLensMCPServer().handle_tool_call(
+        "solana_simulate", {"target": "AQ==", "rpc_url": secret.as_uri()}
+    )
+    assert "error" in res
+    assert "TOP-SECRET-VALUE" not in res["error"]
