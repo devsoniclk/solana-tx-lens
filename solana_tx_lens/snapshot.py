@@ -79,6 +79,8 @@ class ShadowStateReplayer:
         self.state: Dict[str, Dict[str, Any]] = {}
         if initial_accounts:
             for acc in initial_accounts:
+                if not isinstance(acc, dict):
+                    continue
                 pk = acc.get("pubkey") or acc.get("address")
                 if pk:
                     self.state[pk] = dict(acc)
@@ -176,12 +178,18 @@ class ShadowStateReplayer:
         """Diffs simulation pre-state and post-state accounts."""
         pre_map: Dict[str, Dict[str, Any]] = {}
         for acc in pre_accounts:
+            if not isinstance(acc, dict):
+                continue
             pk = acc.get("pubkey") or acc.get("address")
             if pk:
                 pre_map[pk] = acc
 
         post_map: Dict[str, Dict[str, Any]] = {}
         for idx, acc in enumerate(post_accounts):
+            # simulateTransaction returns null for accounts that do not
+            # exist; keep the index so later entries still line up with keys.
+            if not isinstance(acc, dict):
+                continue
             pk = acc.get("pubkey") or acc.get("address")
             if not pk and account_keys and idx < len(account_keys):
                 pk = account_keys[idx]
@@ -232,6 +240,8 @@ class ShadowStateReplayer:
     def apply_transition(self, post_accounts: List[Dict[str, Any]], account_keys: Optional[List[str]] = None):
         """Applies post-simulation state to in-memory bank shadow state."""
         for idx, acc in enumerate(post_accounts):
+            if not isinstance(acc, dict):
+                continue
             pk = acc.get("pubkey") or acc.get("address")
             if not pk and account_keys and idx < len(account_keys):
                 pk = account_keys[idx]

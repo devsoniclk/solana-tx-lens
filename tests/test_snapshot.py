@@ -83,3 +83,14 @@ def test_shadow_state_replayer_transitions():
     acc1_v2 = {"pubkey": "AcctA", "lamports": 1500, "data": ""}
     replayer.apply_transition([acc1_v2])
     assert replayer.get_account("AcctA")["lamports"] == 1500
+
+
+def test_null_post_account_is_treated_as_missing():
+    # A null entry in simulateTransaction's "accounts" means the account no
+    # longer exists, so its lamports are gone.
+    closed = "ClosedAcct1111111111111111111111111111111111"
+    pre = [{"pubkey": closed, "lamports": 2_039_280, "owner": "11111111111111111111111111111111", "data": ""}]
+    summary = create_account_snapshot_delta(pre + [None], [None], account_keys=[closed])
+    assert summary.total_accounts_touched == 1
+    assert summary.account_deltas[0].pubkey == closed
+    assert summary.account_deltas[0].lamports_delta == -2_039_280

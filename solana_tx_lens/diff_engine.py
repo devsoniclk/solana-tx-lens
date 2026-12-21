@@ -15,9 +15,12 @@ def compute_account_diffs(
     Computes pre vs post simulation account state diffs (lamports, owner, data length).
     """
     diffs: List[AccountDiff] = []
-    pre_map = {acc.get("pubkey", ""): acc for acc in pre_accounts if "pubkey" in acc}
+    pre_map = {acc.get("pubkey", ""): acc for acc in pre_accounts if isinstance(acc, dict) and "pubkey" in acc}
 
     for post in post_accounts:
+        # simulateTransaction reports accounts that do not exist as null
+        if not isinstance(post, dict):
+            continue
         pubkey = post.get("pubkey", "")
         pre = pre_map.get(pubkey, {})
 
