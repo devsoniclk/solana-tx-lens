@@ -63,3 +63,47 @@ def test_analyze_access_list_lut_recommendation():
     assert rep.lut_recommendation is not None
     assert len(rep.lut_recommendation.candidate_pubkeys) == 5
     assert rep.lut_recommendation.bytes_saved > 0
+
+
+def test_lut_savings_account_for_v0_message_overhead():
+    # Moving n keys into a table saves 31 bytes each (32 byte key out, 1 byte
+    # index in) but a v0 message also pays a version byte, the lookup count,
+    # the 32 byte table address and two index list lengths: 36 bytes.
+    keys = ["Signer1111111111111111111111111111111111111"] + [
+        f"StaticReadOnlyKey{i:020d}" for i in range(5)
+    ]
+    rep = analyze_access_list(keys, writable_indices=[0], signer_indices=[0])
+    lut = rep.lut_recommendation
+    assert lut.current_bytes == 5 * 32
+    assert lut.compressed_bytes == 5 + 36
+    assert lut.bytes_saved == 5 * 32 - (5 + 36)
+
+
+def test_no_lut_recommendation_without_candidates():
+    # Twenty writable accounts leave nothing to move into a table, so there
+    # must be no "compress 0 accounts" advice.
+    keys = [f"WritableKey{i:032d}" for i in range(20)]
+    rep = analyze_access_list(keys, signer_indices=[0])
+    assert rep.lut_recommendation is None
+    assert not any("ALT to save" in imp for imp in rep.actionable_improvements)
+
+
+def test_no_lut_recommendation_when_table_costs_more_than_it_saves():
+    keys = ["Signer1111111111111111111111111111111111111"] + [f"WritableKey{i:032d}" for i in range(15)] + [
+        "LoneReadOnly11111111111111111111111111111111"
+    ]
+    rep = analyze_access_list(keys, writable_indices=list(range(16)), signer_indices=[0])
+    assert rep.lut_recommendation is None
+
+
+def test_serialized_size_counts_v0_lookup_section():
+    keys = ["Account" + str(i).zfill(25) for i in range(4)]
+    legacy = estimate_tx_serialized_size(keys, instructions_data_bytes=50)
+    v0 = estimate_tx_serialized_size(keys, instructions_data_bytes=50, has_lut=True, lut_indices_count=3)
+    assert v0.estimated_serialized_bytes - legacy.estimated_serialized_bytes == 36 + 3
+
+
+def test_serialized_size_uses_two_byte_compact_u16_from_128():
+    small = estimate_tx_serialized_size(["k"] * 127, instructions_data_bytes=0)
+    large = estimate_tx_serialized_size(["k"] * 128, instructions_data_bytes=0)
+    assert large.estimated_serialized_bytes - small.estimated_serialized_bytes == 32 + 1
