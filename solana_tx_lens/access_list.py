@@ -21,6 +21,20 @@ READ_ONLY_PROGRAMS: Set[str] = {
 
 MAX_TX_BYTE_SIZE = 1232  # Solana MTU limit
 
+# Bytes a v0 message spends to load accounts from one address lookup table:
+# the version prefix (1), the lookup count (1), the table address (32) and the
+# compact-u16 lengths of its writable and read-only index lists (1 + 1).
+LUT_MESSAGE_OVERHEAD_BYTES = 1 + 1 + 32 + 1 + 1
+
+
+def _compact_u16_len(value: int) -> int:
+    """Byte length of a Solana compact-u16 (shortvec) length prefix."""
+    if value < 0x80:
+        return 1
+    if value < 0x4000:
+        return 2
+    return 3
+
 
 @dataclass
 class AccountLockRole:
@@ -81,13 +95,13 @@ def estimate_tx_serialized_size(
     # Account keys: compact-u16 + (32 bytes * num_accounts)
     # Blockhash: 32 bytes
     # Instructions + data
-    sig_bytes = 1 + (64 * signatures_count)
+    sig_bytes = _compact_u16_len(signatures_count) + (64 * signatures_count)
     header_bytes = 3
-    accounts_bytes = 1 + (32 * len(account_keys))
+    accounts_bytes = _compact_u16_len(len(account_keys)) + (32 * len(account_keys))
     blockhash_bytes = 32
     lut_table_bytes = 0
     if has_lut:
-        lut_table_bytes = 32 + 1 + lut_indices_count  # LUT address + indices
+        lut_table_bytes = LUT_MESSAGE_OVERHEAD_BYTES + lut_indices_count
 
     total = sig_bytes + header_bytes + accounts_bytes + blockhash_bytes + lut_table_bytes + instructions_data_bytes
     rem = MAX_TX_BYTE_SIZE - total
@@ -182,12 +196,13 @@ def analyze_access_list(
 
     # LUT Recommendation
     lut_rec = None
-    if len(lut_candidates) >= 2 or len(account_keys) > 15:
-        # Each account moved to LUT replaces 32 bytes in header with 1 byte index
-        curr_b = len(lut_candidates) * 32
-        comp_b = len(lut_candidates) * 1
-        saved = curr_b - comp_b
-        ratio = round(comp_b / curr_b if curr_b > 0 else 1.0, 3)
+    # Each account moved to a LUT replaces its 32 byte key with a 1 byte
+    # index, but the table itself costs LUT_MESSAGE_OVERHEAD_BYTES.
+    curr_b = len(lut_candidates) * 32
+    comp_b = len(lut_candidates) + LUT_MESSAGE_OVERHEAD_BYTES
+    saved = curr_b - comp_b
+    if lut_candidates and saved > 0:
+        ratio = round(comp_b / curr_b, 3)
         lut_rec = LUTRecommendation(
             candidate_pubkeys=lut_candidates,
             current_bytes=curr_b,
