@@ -38,3 +38,6 @@ sol-lens = "solana_tx_lens.cli:main"
 Homepage = "https://github.com/devsoniclk/solana-tx-lens"
 Repository = "https://github.com/devsoniclk/solana-tx-lens.git"
 Issues = "https://github.com/devsoniclk/solana-tx-lens/issues"
+
+[tool.setuptools.package-data]
+solana_tx_lens = ["py.typed"]
