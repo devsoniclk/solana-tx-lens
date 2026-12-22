@@ -102,3 +102,41 @@ def test_guard_asymmetric_token_outflow():
     health = assess_simulation_health(res)
     assert health.status == "WARNING"
     assert any(iss.check == "ASYMMETRIC_TOKEN_OUTFLOW" for iss in health.issues)
+
+
+def test_guard_owner_mismatch_is_not_reported_as_rent_violation():
+    # "owned by a different program" contains the letters "rent" but has
+    # nothing to do with rent exemption.
+    res = SimulationResult(
+        success=False,
+        total_compute_units=20_000,
+        max_compute_units=200_000,
+        cpi_roots=[CPIInvocation(program_id="ComputeBudget111111111111111111111111111111", depth=1)],
+        account_diffs=[],
+        error=ErrorInfo(
+            error_type="Anchor",
+            code=3007,
+            name="AccountOwnedByWrongProgram",
+            description="The given account is owned by a different program than expected",
+        ),
+    )
+    health = assess_simulation_health(res)
+    assert not any(iss.check == "RENT_EXEMPTION_VIOLATION" for iss in health.issues)
+
+
+def test_guard_rent_errors_are_still_reported():
+    for name, description in [
+        ("NotRentExempt", "Lamport balance below rent-exempt threshold"),
+        ("ConstraintRentExempt", "A rent exemption constraint was violated"),
+        ("InsufficientFundsForRent", "Account does not have enough lamports to be rent-exempt"),
+    ]:
+        res = SimulationResult(
+            success=False,
+            total_compute_units=20_000,
+            max_compute_units=200_000,
+            cpi_roots=[],
+            account_diffs=[],
+            error=ErrorInfo(error_type="Token", code=0, name=name, description=description),
+        )
+        health = assess_simulation_health(res)
+        assert any(iss.check == "RENT_EXEMPTION_VIOLATION" for iss in health.issues), name

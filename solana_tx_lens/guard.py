@@ -1,7 +1,12 @@
+import re
 from typing import List, Optional
 from .models import HealthIssue, SimulationHealth, SimulationResult
 
 COMPUTE_BUDGET_PROG = "ComputeBudget111111111111111111111111111111"
+
+# Whole word only: a plain substring test also matches "different",
+# "current" or "parent" in unrelated error descriptions.
+RENT_WORD_RE = re.compile(r"\brent\b", re.IGNORECASE)
 
 
 def assess_simulation_health(result: SimulationResult) -> SimulationHealth:
@@ -76,7 +81,7 @@ def assess_simulation_health(result: SimulationResult) -> SimulationHealth:
     # 3. Rent Exemption Violation
     if result.error and (
         result.error.name in ("InsufficientFundsForRent", "ConstraintRentExempt")
-        or "rent" in (result.error.description or "").lower()
+        or RENT_WORD_RE.search(result.error.description or "")
     ):
         issues.append(
             HealthIssue(
