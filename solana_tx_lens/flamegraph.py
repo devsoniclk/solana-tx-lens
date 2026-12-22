@@ -133,8 +133,7 @@ def build_flamegraph_from_logs(logs: list[str]) -> FlamegraphReport:
 
     # Calculate total CUs and exclusive CUs
     total_tx_cus = sum(r.inclusive_cus for r in root_nodes)
-    if total_tx_cus == 0:
-        total_tx_cus = 1  # prevent div by zero
+    divisor = max(1, total_tx_cus)  # logs may carry no consumed lines
 
     all_nodes: list[FlamegraphNode] = []
 
@@ -142,7 +141,7 @@ def build_flamegraph_from_logs(logs: list[str]) -> FlamegraphReport:
         all_nodes.append(node)
         child_inclusive_sum = sum(c.inclusive_cus for c in node.children)
         node.exclusive_cus = max(0, node.inclusive_cus - child_inclusive_sum)
-        node.percent_of_total = (node.inclusive_cus / total_tx_cus) * 100.0
+        node.percent_of_total = (node.inclusive_cus / divisor) * 100.0
         for child in node.children:
             compute_metrics(child)
 
@@ -156,7 +155,7 @@ def build_flamegraph_from_logs(logs: list[str]) -> FlamegraphReport:
             program_id=h.program_id,
             depth=h.depth,
             exclusive_cus=h.exclusive_cus,
-            percent_of_total=(h.exclusive_cus / total_tx_cus) * 100.0,
+            percent_of_total=(h.exclusive_cus / divisor) * 100.0,
         )
         for h in sorted_hotspots[:5]
         if h.exclusive_cus > 0
