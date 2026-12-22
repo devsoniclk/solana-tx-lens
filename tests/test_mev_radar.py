@@ -92,3 +92,39 @@ def test_mev_radar_slippage_error_breach():
     radar = scan_mev_vulnerabilities(res)
     assert radar.risk_level == "CRITICAL"
     assert any(v.vector_type == "SLIPPAGE_BREACH" for v in radar.attack_vectors)
+
+
+def _dex_failure(name, description):
+    return SimulationResult(
+        success=False,
+        total_compute_units=200_000,
+        max_compute_units=200_000,
+        cpi_roots=[
+            CPIInvocation(
+                program_id="675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+                depth=1,
+                program_name="Raydium AMM v4",
+                instruction_name="SwapBaseIn",
+            )
+        ],
+        account_diffs=[],
+        error=ErrorInfo(error_type="Native", code=0, name=name, description=description),
+    )
+
+
+def test_mev_radar_compute_exhaustion_is_not_a_slippage_breach():
+    radar = scan_mev_vulnerabilities(
+        _dex_failure("ComputationalBudgetExceeded", "Transaction compute unit limit was exceeded"),
+        slippage_tolerance_bps=30,
+        is_public_mempool=False,
+    )
+    assert not any(v.vector_type == "SLIPPAGE_BREACH" for v in radar.attack_vectors)
+    assert radar.risk_level != "CRITICAL"
+
+
+@pytest.mark.parametrize(
+    "name", ["SlippageExceeded", "SlippageToleranceExceeded", "ExceededSlippage", "ExceededMaxInput"]
+)
+def test_mev_radar_slippage_errors_are_breaches(name):
+    radar = scan_mev_vulnerabilities(_dex_failure(name, "output below minimum"), is_public_mempool=False)
+    assert any(v.vector_type == "SLIPPAGE_BREACH" for v in radar.attack_vectors)
