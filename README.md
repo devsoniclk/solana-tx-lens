@@ -50,7 +50,7 @@ Debugging Solana transaction simulation failures is notoriously frustrating. Whe
   ]
   ```
 
-  Each rule also takes an optional `severity` (`INFO`, `WARNING`, or the default `CRITICAL`); only CRITICAL violations fail the policy.
+  Each rule also takes an optional `severity` (`INFO`, `WARNING`, or the default `CRITICAL`; case insensitive); only CRITICAL violations fail the policy. A rule with any other severity fails the policy instead of being enforced as an advisory.
 - **Program Return Data & Anchor Event Log Decoder**: Extracts `Program return: <program_id> <base64>` and `Program data: <base64>` logs, resolves 8-byte Anchor discriminators across Raydium, Orca Whirlpool, Pump.fun, Phoenix DEX, and Kamino, and parses typed return primitives (strings, u64/u128 ints, pubkeys).
 - **Execution Resilience & Slippage Stress-Tester**: Evaluates transaction resilience across 7 slippage tiers (5 to 500 bps), CU limit margins, and priority fee volatility surges (1x to 25x), calculating a composite Robustness Score (0–100) and pinpointing revert cliff points.
 - **Account Snapshot Delta & Shadow State Replayer**: Computes granular byte-level account modifications, tracks rent-exempt minimum reserves (890k lamports + 6,960 lamports/byte), and maintains an in-memory shadow slot cache for sequential multi-tx pipeline execution without extra RPC latency.

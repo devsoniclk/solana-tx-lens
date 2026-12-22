@@ -51,6 +51,8 @@ SUPPORTED_RULE_TYPES = (
     "require_owner_unchanged",
 )
 
+SEVERITIES = ("INFO", "WARNING", "CRITICAL")
+
 
 def _collect_all_invoked_programs(cpi_roots: List[Any]) -> Set[str]:
     programs = set()
@@ -82,13 +84,13 @@ def verify_simulation_policy(
         rules = [rules]
     for index, r in enumerate(rules):
         if isinstance(r, PolicyRule):
-            normalized_rules.append(r)
+            normalized_rules.append(dataclasses.replace(r, severity=str(r.severity).upper()))
         elif isinstance(r, dict):
             normalized_rules.append(
                 PolicyRule(
                     rule_id=r.get("rule_id", r.get("id", "rule")),
                     rule_type=r.get("rule_type", r.get("type", "")),
-                    severity=r.get("severity", "CRITICAL").upper(),
+                    severity=str(r.get("severity") or "CRITICAL").upper(),
                     params=r.get("params", {}),
                     description=r.get("description"),
                 )
@@ -116,7 +118,23 @@ def verify_simulation_policy(
         rtype = str(rule.rule_type).lower()
         p = rule.params
 
-        if rtype not in SUPPORTED_RULE_TYPES:
+        if rule.severity not in SEVERITIES:
+            # Only CRITICAL fails the policy, so an unrecognized severity
+            # would quietly turn the rule into an advisory.
+            violations.append(
+                PolicyViolation(
+                    rule_id=rule.rule_id,
+                    rule_type=rule.rule_type,
+                    severity="CRITICAL",
+                    message=(
+                        f"Unknown severity {rule.severity!r} on rule {rule.rule_id!r}; the rule was not "
+                        f"enforced. Supported severities: {', '.join(SEVERITIES)}"
+                    ),
+                    expected_value=list(SEVERITIES),
+                )
+            )
+
+        elif rtype not in SUPPORTED_RULE_TYPES:
             violations.append(
                 PolicyViolation(
                     rule_id=rule.rule_id,

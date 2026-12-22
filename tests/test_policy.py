@@ -167,3 +167,25 @@ def test_verify_policy_single_rule_object_is_not_iterated_as_keys():
     rep = verify_simulation_policy(sim, {"id": "cu_cap", "type": "max_compute_units", "params": {"limit": 200_000}})
     assert not rep.passed
     assert rep.violations[0].rule_id == "cu_cap"
+
+
+def test_verify_policy_rule_object_severity_is_case_insensitive():
+    sim = _create_mock_simulation(cus=250_000)
+    rule = PolicyRule(rule_id="cu_cap", rule_type="max_compute_units", severity="critical", params={"limit": 200_000})
+    rep = verify_simulation_policy(sim, [rule])
+    assert not rep.passed
+    assert rep.has_critical_violations
+    assert rep.violations[0].severity == "CRITICAL"
+
+
+def test_verify_policy_unknown_severity_fails_closed():
+    # "high" is not a severity; it must not turn a CU cap into an advisory.
+    sim = _create_mock_simulation(cus=250_000)
+    rules = [{"id": "cu_cap", "type": "max_compute_units", "severity": "high", "params": {"limit": 200_000}}]
+    rep = verify_simulation_policy(sim, rules)
+    assert not rep.passed
+    assert rep.has_critical_violations
+    assert rep.violations_count == 1
+    assert rep.violations[0].rule_id == "cu_cap"
+    assert rep.violations[0].severity == "CRITICAL"
+    assert "Unknown severity 'HIGH'" in rep.violations[0].message
