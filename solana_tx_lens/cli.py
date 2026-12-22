@@ -379,18 +379,19 @@ def main() -> None:
         except ValueError:
             with open(args.target, "r") as f:
                 content = f.read().strip()
-                try:
-                    data = json.loads(content)
-                    sim_cus = data.get("unitsConsumed") or data.get("total_compute_units", 0)
-                except json.JSONDecodeError:
-                    for line in content.splitlines():
-                        if "consumed" in line and "compute units" in line:
-                            parts = line.split("consumed")[-1].split("of")[0].strip()
-                            try:
-                                sim_cus = int(parts)
-                                break
-                            except ValueError:
-                                pass
+            try:
+                data = json.loads(content)
+            except json.JSONDecodeError:
+                data = {"logs": content.splitlines()}
+            if not isinstance(data, dict):
+                parser.error(f"{args.target} does not hold a simulation object")
+            if "total_compute_units" in data and "unitsConsumed" not in data:
+                # Output of `sol-lens simulate --json`
+                sim_cus = int(data["total_compute_units"] or 0)
+            else:
+                # Saved RPC responses and raw logs read the same way as in
+                # `simulate`: the inner CPIs' "consumed" lines are not totals.
+                sim_cus = SolanaSimulator.parse_raw_simulation(data).total_compute_units
 
         opt = optimize_compute_budget(sim_cus, safety_buffer_pct=args.buffer)
         if args.json:
