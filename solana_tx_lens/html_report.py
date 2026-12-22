@@ -200,7 +200,7 @@ def render_html_report(
                 <div class="stat"><span class="label">Risk Level</span><span class="val {radar_badge_cls}">{radar.risk_level}</span></div>
                 <div class="stat"><span class="label">Sandwich Vulnerable</span><span class="val {'neg' if radar.is_sandwich_vulnerable else 'pos'}">{'YES' if radar.is_sandwich_vulnerable else 'NO'}</span></div>
                 <div class="stat"><span class="label">DEX Swap</span><span class="val">{'YES' if radar.is_dex_swap else 'NO'}</span></div>
-                <div class="stat"><span class="label">Max Safe Slippage</span><span class="val highlight">{radar.max_recommended_slippage_bps} bps (0.50%)</span></div>
+                <div class="stat"><span class="label">Max Safe Slippage</span><span class="val highlight">{radar.max_recommended_slippage_bps} bps ({radar.max_recommended_slippage_bps / 100:.2f}%)</span></div>
             </div>
             <p class="summary-text">{html.escape(radar.summary)}</p>
             <div style="margin-top: 12px;">{vecs_html}</div>

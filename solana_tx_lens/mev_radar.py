@@ -152,7 +152,7 @@ def scan_mev_vulnerabilities(
                             f"{effective_slippage_bps/100:.1f}%). Highly profitable target for sandwich bots."
                         ),
                         impact=f"Searcher bots can extract up to ~{estimated_extractable_pct:.2f}% of swap value.",
-                        remediation=f"Tighten slippage tolerance to ≤ {max_safe_slippage_bps} bps (0.50%).",
+                        remediation=f"Tighten slippage tolerance to ≤ {max_safe_slippage_bps} bps ({max_safe_slippage_bps / 100:.2f}%).",
                     )
                 )
                 mitigations.append(f"Reduce slippage tolerance from {effective_slippage_bps} bps to ≤ {max_safe_slippage_bps} bps.")

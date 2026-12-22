@@ -128,3 +128,20 @@ def test_mev_radar_compute_exhaustion_is_not_a_slippage_breach():
 def test_mev_radar_slippage_errors_are_breaches(name):
     radar = scan_mev_vulnerabilities(_dex_failure(name, "output below minimum"), is_public_mempool=False)
     assert any(v.vector_type == "SLIPPAGE_BREACH" for v in radar.attack_vectors)
+
+
+def test_mev_radar_remediation_quotes_configured_safe_slippage():
+    from solana_tx_lens.html_report import render_html_report
+
+    res = _dex_failure("SlippageExceeded", "output below minimum")
+    radar = scan_mev_vulnerabilities(
+        res, slippage_tolerance_bps=400, is_public_mempool=False, max_safe_slippage_bps=100
+    )
+    critical = next(v for v in radar.attack_vectors if v.vector_type == "CRITICAL_SLIPPAGE_EXPOSURE")
+    assert critical.remediation == "Tighten slippage tolerance to ≤ 100 bps (1.00%)."
+    assert "0.50%" not in critical.remediation
+
+    res.mev_radar = radar
+    page = render_html_report(res)
+    assert "100 bps (1.00%)" in page
+    assert "100 bps (0.50%)" not in page
