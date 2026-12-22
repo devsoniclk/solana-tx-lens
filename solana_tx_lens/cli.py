@@ -844,6 +844,9 @@ def main() -> None:
                     if v.expected_value is not None:
                         print(f"       Expected: {v.expected_value}")
             print("==================================================")
+        if not pol_rep.passed:
+            # Lets scripts and CI gate a broadcast on the verdict.
+            sys.exit(1)
 
     elif args.command == "zero-copy":
         try:

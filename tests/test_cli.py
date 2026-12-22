@@ -649,3 +649,21 @@ def test_cli_simulate_mistyped_path_is_not_sent_to_rpc(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["sol-lens", "mev-radar", missing])
     with pytest.raises(ValueError, match="base64"):
         main()
+
+
+def test_cli_verify_policy_exits_nonzero_when_the_policy_fails(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    sim_file = tmp_path / "sim.json"
+    sim_file.write_text(json.dumps({"unitsConsumed": 450000, "logs": []}))
+    rules = json.dumps([{"id": "r_cu", "type": "max_compute_units", "params": {"limit": 100000}}])
+    _forbid_network(monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "verify-policy", str(sim_file), "--rules", rules, "--json"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["passed"] is False
+    assert report["violations"][0]["rule_id"] == "r_cu"

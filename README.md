@@ -239,6 +239,7 @@ sol-lens token-extensions TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb --amount 1
 sol-lens access-list access_list.json
 
 # Verify pre-execution safety policy rules and invariant constraints
+# (exits with status 1 when the policy fails, so scripts can gate on it)
 sol-lens verify-policy simulation_dump.json --rules rules.json
 
 # Generate dynamic priority fee tiers and Jito tip guide
