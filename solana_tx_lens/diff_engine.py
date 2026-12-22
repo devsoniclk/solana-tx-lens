@@ -147,9 +147,10 @@ def parse_token_transfers_from_logs(logs: List[str]) -> List[TokenBalanceDiff]:
             curr_prog = "Token-2022"
 
         m = TOKEN_TRANSFER_LOG_RE.search(line)
-        if m and curr_prog:
-            raw_amt = m.group(1)
-            amount = float(raw_amt) if raw_amt else 0.0
+        # The token programs log no amount for a plain Transfer, and a row
+        # with a zero delta would read as a balance change that did not happen.
+        if m and curr_prog and m.group(1) and int(m.group(1)) != 0:
+            amount = float(m.group(1))
             transfers.append(
                 TokenBalanceDiff(
                     account=f"{curr_prog} Instruction",
