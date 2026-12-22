@@ -115,6 +115,17 @@ def test_votes_that_do_not_approve_this_root_do_not_count(bad):
         pinned().verify_bft_certificate(cert([vote("val1"), vote("val2"), vote("val3", **bad)]))
 
 
+@pytest.mark.parametrize("field, other", [("merkle_root", {"root": "cd" * 32}), ("round", {"rnd": 2})])
+def test_signed_votes_for_different_roots_or_rounds_do_not_combine(field, other):
+    # Two validators approved one root (or round) and a third approved
+    # another. Without the certificate's own value to compare against, all
+    # three counted as one 3 of 4 quorum.
+    c = cert([vote("val1"), vote("val2"), vote("val3", **other)])
+    c.pop(field)
+    with pytest.raises(MultisigVerificationError, match=f"does not name its {field}"):
+        pinned().verify_bft_certificate(c)
+
+
 def test_reject_votes_do_not_count_without_pinned_keys():
     c = cert(
         [{"agent_id": "a", "verdict": "APPROVE"}, {"agent_id": "b", "verdict": "REJECT"}],

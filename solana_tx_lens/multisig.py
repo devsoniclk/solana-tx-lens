@@ -150,7 +150,8 @@ class MultisigConsensusVerifier:
 
         Only APPROVE precommits for the certificate's own Merkle root and round
         count toward quorum, and no slashed or duplicate validator may vote.
-        When a validator set is pinned, every counted precommit must carry a
+        When a validator set is pinned, the certificate must name its root
+        and round, every counted precommit must carry a
         valid Ed25519 signature from its pinned key, weights come from the
         pinned set, and quorum is more than two thirds of the pinned weight
         (or the certificate's threshold, if higher).
@@ -173,6 +174,15 @@ class MultisigConsensusVerifier:
             )
 
         if verify_signatures:
+            # Without the certificate's own root and round, signed approvals
+            # for different roots or rounds would add up to one quorum.
+            for field_name, value in (("merkle_root", merkle_root), ("round", cert_round)):
+                if value is None or value == "":
+                    raise MultisigVerificationError(
+                        f"BFT certificate does not name its {field_name}, so its votes cannot be "
+                        "checked against what it finalizes.",
+                        details={"missing_field": field_name},
+                    )
             total_weight = sum(self.validator_weights.values())
             quorum_threshold = max(int(claimed_quorum or 0), (2 * total_weight) // 3 + 1)
         else:
