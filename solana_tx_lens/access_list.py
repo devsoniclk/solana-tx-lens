@@ -12,7 +12,7 @@ READ_ONLY_PROGRAMS: Set[str] = {
     "ComputeBudget111111111111111111111111111111",  # Compute Budget Program
     "SysvarRent111111111111111111111111111111111",  # Sysvar Rent
     "SysvarC1ock11111111111111111111111111111111",  # Sysvar Clock
-    "SysvarInstructions1111111111111111111111111",  # Sysvar Instructions
+    "Sysvar1nstructions1111111111111111111111111",  # Sysvar Instructions
     "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",  # Jupiter v6
     "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",  # Orca Whirlpool
     "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",  # Raydium AMM v4
