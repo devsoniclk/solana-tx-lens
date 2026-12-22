@@ -13,6 +13,8 @@ import hashlib
 import struct
 from typing import Any
 
+from .events import b58encode
+
 
 def compute_anchor_discriminator(prefix: str, name: str) -> bytes:
     """Computes Anchor 8-byte discriminator: sha256(f"{prefix}:{name}")[0..8]."""
@@ -278,7 +280,9 @@ class AnchorIDLRegistry:
                 val = int.from_bytes(data[:16], byteorder="little", signed=(t == "i128"))
                 return val, 16
             elif t in ("pubkey", "publickey"):
-                return data[:32].hex(), 32
+                if len(data) < 32:
+                    raise ValueError("pubkey needs 32 bytes")
+                return b58encode(data[:32]), 32
             elif t in ("string", "str"):
                 if len(data) < 4:
                     return "", 0
