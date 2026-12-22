@@ -448,7 +448,7 @@ def main() -> None:
                 try:
                     sim_val = json.loads(content)
                 except json.JSONDecodeError:
-                    sim_val = {"logs": content.splitlines(), "unitsConsumed": 0, "err": None}
+                    sim_val = {"logs": content.splitlines(), "err": None}
         except (FileNotFoundError, OSError):
             pass
 
@@ -492,7 +492,7 @@ def main() -> None:
                 try:
                     sim_val = json.loads(content)
                 except json.JSONDecodeError:
-                    sim_val = {"logs": content.splitlines(), "unitsConsumed": 0, "err": None}
+                    sim_val = {"logs": content.splitlines(), "err": None}
         except (FileNotFoundError, OSError):
             pass
 
@@ -614,7 +614,7 @@ def main() -> None:
                 try:
                     sim_val = json.loads(c)
                 except json.JSONDecodeError:
-                    sim_val = {"logs": c.splitlines(), "unitsConsumed": 0, "err": None}
+                    sim_val = {"logs": c.splitlines(), "err": None}
         except Exception:
             pass
 
@@ -804,7 +804,7 @@ def main() -> None:
                 try:
                     sim_val = json.loads(content)
                 except json.JSONDecodeError:
-                    sim_val = {"logs": content.splitlines(), "unitsConsumed": 0, "err": None}
+                    sim_val = {"logs": content.splitlines(), "err": None}
         except (FileNotFoundError, OSError):
             pass
 
@@ -1037,7 +1037,7 @@ def main() -> None:
                 try:
                     sim_val = json.loads(content)
                 except json.JSONDecodeError:
-                    sim_val = {"logs": content.splitlines(), "unitsConsumed": 0, "err": None}
+                    sim_val = {"logs": content.splitlines(), "err": None}
         except (FileNotFoundError, OSError):
             pass
 

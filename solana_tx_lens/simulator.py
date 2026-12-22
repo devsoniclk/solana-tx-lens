@@ -131,9 +131,13 @@ class SolanaSimulator:
         sim_value = _unwrap_rpc_response(sim_value)
         logs = sim_value.get("logs", []) or []
         err = sim_value.get("err")
-        units_consumed = sim_value.get("unitsConsumed", 0)
 
         cpi_roots = parse_cpi_tree(logs)
+        units_consumed = sim_value.get("unitsConsumed")
+        if units_consumed is None:
+            # Raw log files carry no unitsConsumed. Each top level
+            # invocation logs a total that already includes its CPIs.
+            units_consumed = sum(root.consumed_cus for root in cpi_roots)
         post_accounts = sim_value.get("accounts", []) or []
         account_diffs = compute_account_diffs(pre_accounts or [], post_accounts)
 
