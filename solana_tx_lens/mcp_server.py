@@ -405,7 +405,7 @@ class SolanaLensMCPServer:
             },
             {
                 "name": "solana_verify_policy",
-                "description": "Verify declarative pre-execution safety policy rules against a simulated transaction (enforce max SOL loss, min received tokens, forbidden programs, required signers, and compute bounds).",
+                "description": "Verify declarative pre-execution safety policy rules against a simulated transaction (enforce compute bounds, forbidden or required programs, max SOL loss, min SOL balance, min received or max spent tokens, and unchanged account owners).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {

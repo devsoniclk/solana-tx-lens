@@ -35,7 +35,22 @@ Debugging Solana transaction simulation failures is notoriously frustrating. Whe
 - **SPL State Compression & Concurrent Merkle Tree Auditor**: Audits Concurrent Merkle Tree configurations (`max_depth`, `max_buffer_size`, `canopy_depth`), verifies valid SPL depth/buffer pairings, calculates on-chain account byte size and rent-exempt reserves, computes client proof path lengths (`max_depth - canopy_depth`), and enforces strict IPv6 1,232-byte MTU limit safety.
 - **Token-2022 Extensions & Transfer Hook Auditor**: Audits modern SPL Token-2022 mint configurations, computing exact transfer fee deductions with ceiling rounding and maximum fee caps (`calculate_transfer_fee`), verifying Transfer Hook CPI invocations and execution failures, alerting on permanent delegate backdoors that permit arbitrary token seizure, and detecting soulbound / frozen default account states.
 - **Sealevel Access List & Address Lookup Table (LUT) Optimizer**: Analyzes transaction account read/write lock roles, audits anti-patterns (e.g. read-only executable programs marked as writable), calculates serialized transaction size against the 1,232-byte IPv6 MTU limit, and computes exact compression savings through Address Lookup Tables (ALTs).
-- **Pre-Flight Declarative Safety Policy Guardrails**: Enforces declarative invariant policy rules (`MAX_COMPUTE_UNITS`, `MIN_COMPUTE_MARGIN`, `MAX_SOL_OUTFLOW`, `MIN_TOKEN_INFLOW`, `FORBIDDEN_PROGRAMS`, `DISALLOW_PERMANENT_DELEGATE`) against simulation results, delivering automated pre-broadcast pass/fail verdicts and granular violation reports.
+- **Pre-Flight Declarative Safety Policy Guardrails**: Enforces declarative invariant policy rules (`max_compute_units`, `forbidden_programs`, `required_programs`, `max_sol_loss`, `min_sol_balance`, `min_token_receive`, `max_token_spend`, `require_owner_unchanged`; case insensitive) against simulation results, delivering automated pre-broadcast pass/fail verdicts and granular violation reports. A rule with any other type fails the policy instead of being skipped.
+
+  ```json
+  [
+    {"id": "cu_cap", "type": "max_compute_units", "params": {"limit": 400000}},
+    {"id": "no_unknown_dex", "type": "forbidden_programs", "params": {"program_ids": ["<PROGRAM_ID>"]}},
+    {"id": "sol_cap", "type": "max_sol_loss", "params": {"account": "<WALLET>", "max_loss_lamports": 10000000}},
+    {"id": "keep_sol", "type": "min_sol_balance", "params": {"account": "<WALLET>", "min_lamports": 5000000}},
+    {"id": "usdc_out", "type": "min_token_receive", "params": {"mint": "<MINT>", "owner": "<WALLET>", "min_amount": 25.0}},
+    {"id": "sol_in", "type": "max_token_spend", "params": {"mint": "<MINT>", "max_amount": 1.5}},
+    {"id": "must_route", "type": "required_programs", "params": {"program_ids": ["<PROGRAM_ID>"]}},
+    {"id": "owners", "type": "require_owner_unchanged", "params": {"accounts": ["<ACCOUNT>"]}}
+  ]
+  ```
+
+  Each rule also takes an optional `severity` (`INFO`, `WARNING`, or the default `CRITICAL`); only CRITICAL violations fail the policy.
 - **Program Return Data & Anchor Event Log Decoder**: Extracts `Program return: <program_id> <base64>` and `Program data: <base64>` logs, resolves 8-byte Anchor discriminators across Raydium, Orca Whirlpool, Pump.fun, Phoenix DEX, and Kamino, and parses typed return primitives (strings, u64/u128 ints, pubkeys).
 - **Execution Resilience & Slippage Stress-Tester**: Evaluates transaction resilience across 7 slippage tiers (5 to 500 bps), CU limit margins, and priority fee volatility surges (1x to 25x), calculating a composite Robustness Score (0–100) and pinpointing revert cliff points.
 - **Account Snapshot Delta & Shadow State Replayer**: Computes granular byte-level account modifications, tracks rent-exempt minimum reserves (890k lamports + 6,960 lamports/byte), and maintains an in-memory shadow slot cache for sequential multi-tx pipeline execution without extra RPC latency.
