@@ -99,3 +99,16 @@ def test_compute_token_diffs_raw_amount_for_new_account():
     assert diffs[0].pre_amount == 0.0
     assert diffs[0].post_amount == 1.5
     assert diffs[0].delta == 1.5
+
+
+def test_transfer_logs_without_an_amount_add_no_token_diff():
+    # The SPL Token program logs only "Instruction: Transfer"; it never
+    # logs the amount, so there is no balance change to report.
+    logs = [
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+        "Program log: Instruction: Transfer",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 4645 of 200000 compute units",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+    ]
+    assert parse_token_transfers_from_logs(logs) == []
+    assert parse_token_transfers_from_logs(logs + ["Program log: Instruction: TransferChecked: 0"]) == []
