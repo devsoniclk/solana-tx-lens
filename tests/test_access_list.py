@@ -107,3 +107,18 @@ def test_serialized_size_uses_two_byte_compact_u16_from_128():
     small = estimate_tx_serialized_size(["k"] * 127, instructions_data_bytes=0)
     large = estimate_tx_serialized_size(["k"] * 128, instructions_data_bytes=0)
     assert large.estimated_serialized_bytes - small.estimated_serialized_bytes == 32 + 1
+
+
+def test_instructions_sysvar_is_known_read_only():
+    # The Instructions sysvar address spells "1nstructions": base58 has no "I".
+    sysvar = "Sysvar1nstructions1111111111111111111111111"
+    payer = "Signer1111111111111111111111111111111111111"
+
+    writable = analyze_access_list([payer, sysvar], writable_indices=[0, 1], signer_indices=[0])
+    assert writable.account_roles[1].is_program_or_sysvar
+    assert any(sysvar[:8] in warning for warning in writable.lock_anti_patterns)
+
+    others = [f"ReadOnlyAcc{i}11111111111111111111111111111111" for i in range(3)]
+    read_only = analyze_access_list([payer, sysvar, *others], writable_indices=[0], signer_indices=[0])
+    # Sysvars are left out of the lookup table candidates like programs are.
+    assert read_only.lut_recommendation.candidate_pubkeys == others
