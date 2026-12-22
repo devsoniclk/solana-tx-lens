@@ -58,3 +58,40 @@ def test_cli_simulate_raw_log_file_reports_compute_units(tmp_path):
     res = _run_cli("simulate", str(log_file), "--json")
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout)["total_compute_units"] == 190_000
+
+
+FAILED_SWAP_LOGS = [
+    f"Program {JUP} invoke [1]",
+    "Program log: Instruction: Route",
+    f"Program {RAY} invoke [2]",
+    f"Program {RAY} consumed 30000 of 160000 compute units",
+    f"Program {RAY} failed: custom program error: 0x1771",
+    f"Program {JUP} consumed 52000 of 200000 compute units",
+    f"Program {JUP} failed: custom program error: 0x1771",
+]
+
+
+def test_failure_comes_from_logs_when_err_is_missing():
+    res = SolanaSimulator.parse_raw_simulation({"logs": FAILED_SWAP_LOGS})
+    assert res.success is False
+    assert res.error.code == 6001
+    assert res.error.name == "SlippageExceeded"
+    assert res.error.program_id == RAY
+    assert res.health.status == "CRITICAL_FAILURE"
+
+
+def test_reported_err_still_wins():
+    # An explicit null err from the RPC means the transaction succeeded.
+    res = SolanaSimulator.parse_raw_simulation({"logs": FAILED_SWAP_LOGS, "err": None, "unitsConsumed": 52_000})
+    assert res.success is True
+
+
+def test_cli_simulate_failed_raw_log_file_reports_failure(tmp_path):
+    log_file = tmp_path / "failed_swap.log"
+    log_file.write_text("\n".join(FAILED_SWAP_LOGS) + "\n")
+
+    res = _run_cli("simulate", str(log_file), "--json")
+    assert res.returncode == 0, res.stderr
+    data = json.loads(res.stdout)
+    assert data["success"] is False
+    assert data["error"]["name"] == "SlippageExceeded"

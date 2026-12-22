@@ -133,6 +133,12 @@ class SolanaSimulator:
         err = sim_value.get("err")
 
         cpi_roots = parse_cpi_tree(logs)
+        if "err" not in sim_value:
+            # Raw log files carry no err either. A failed top level
+            # instruction fails the whole transaction.
+            failed_root = next((root for root in cpi_roots if root.failed), None)
+            if failed_root is not None:
+                err = failed_root.error_message or "Transaction failed"
         units_consumed = sim_value.get("unitsConsumed")
         if units_consumed is None:
             # Raw log files carry no unitsConsumed. Each top level
