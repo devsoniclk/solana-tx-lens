@@ -25,6 +25,10 @@ DEX_PROGRAM_IDS = {
     "MoonCVVNZFSYkqNXP6bxHLPL6QQJiMagDL3qcqUQTrG",  # Moonshot
 }
 
+# Decoded error names that mean the swap missed its price bound but do not
+# say "slippage" themselves.
+SLIPPAGE_ERROR_NAMES = {"ExceededMaxInput"}
+
 
 @dataclass
 class MEVAttackVector:
@@ -100,9 +104,10 @@ def scan_mev_vulnerabilities(
             has_token_swap = True
             dex_detected = True
 
-    # 2. Check for slippage error breach in simulation
-    if result.error and any(
-        k in result.error.name.lower() for k in ["slippage", "slippagetoleranceexceeded", "exceeded"]
+    # 2. Check for slippage error breach in simulation. Matching any name
+    # with "exceeded" in it would also catch ComputationalBudgetExceeded.
+    if result.error and (
+        "slippage" in result.error.name.lower() or result.error.name in SLIPPAGE_ERROR_NAMES
     ):
         attack_vectors.append(
             MEVAttackVector(
