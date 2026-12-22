@@ -134,6 +134,7 @@ def audit_zero_copy_layout(
     layouts: list[FieldLayout] = []
     unaligned_fields: list[str] = []
     max_align = 8  # Anchor zero_copy enforces 8-byte alignment
+    struct_align = 1  # what repr(C) aligns the struct itself to
 
     if has_discriminator:
         current_offset = 8
@@ -154,6 +155,7 @@ def audit_zero_copy_layout(
         spec = parse_type_spec(type_str)
         align = spec.alignment
         max_align = max(max_align, align)
+        struct_align = max(struct_align, align)
 
         # Calculate padding needed to satisfy field alignment
         remainder = current_offset % align
@@ -180,6 +182,14 @@ def audit_zero_copy_layout(
             )
         )
         current_offset = offset + spec.size
+
+    # bytemuck::Pod, which Anchor zero_copy derives, does not compile for a
+    # struct with padding. repr(C) pads the struct (which excludes the
+    # discriminator) to its largest field alignment, not always to 8.
+    struct_bytes = current_offset - (8 if has_discriminator else 0)
+    internal_padding = total_padding
+    repr_c_tail_padding = (struct_align - struct_bytes % struct_align) % struct_align
+    pod_padding = internal_padding + repr_c_tail_padding
 
     # Tail padding to make struct size a multiple of max_align (at least 8 for zero_copy)
     tail_remainder = current_offset % max_align
@@ -211,7 +221,7 @@ def audit_zero_copy_layout(
     savings_pct = max(0.0, ((borsh_cus - zero_copy_cus) / borsh_cus) * 100.0)
 
     # BPF safety verdict: all fields naturally aligned, total size 8-byte aligned, zero unaligned fields
-    is_bpf_safe = (len(unaligned_fields) == 0) and is_8byte_aligned
+    is_bpf_safe = (len(unaligned_fields) == 0) and is_8byte_aligned and pod_padding == 0
 
     recommendations: list[str] = []
     if not is_8byte_aligned:
@@ -221,6 +231,12 @@ def audit_zero_copy_layout(
     if total_padding > 16:
         recommendations.append(
             f"High memory fragmentation: {total_padding} bytes of padding detected ({round(padding_ratio * 100, 1)}% waste). Reorder fields from largest alignment to smallest (e.g. u128/u64 -> u32 -> u16 -> u8) to eliminate internal padding holes."
+        )
+    if pod_padding:
+        recommendations.append(
+            f"bytemuck::Pod, which Anchor zero_copy derives, rejects structs with padding: this layout has "
+            f"{pod_padding} bytes ({internal_padding} between fields, {repr_c_tail_padding} at the end). "
+            "Reorder the fields or declare the gap as an explicit field such as `_padding: [u8; N]`."
         )
     if unaligned_fields:
         recommendations.append(

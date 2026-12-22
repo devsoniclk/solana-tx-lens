@@ -38,6 +38,7 @@ class TestZeroCopyAuditor(unittest.TestCase):
             ("total_staked", "u64"),
             ("reward_rate", "u64"),
             ("bump", "u8"),
+            ("_padding", "[u8; 7]"),
         ]
         rep = audit_zero_copy_layout("StakingPool", fields, has_discriminator=True)
 
@@ -68,6 +69,24 @@ class TestZeroCopyAuditor(unittest.TestCase):
         self.assertGreater(rep.total_padding_bytes, 10)
         self.assertTrue(rep.is_8byte_aligned)
         self.assertTrue(any("padding" in r.lower() for r in rep.recommendations))
+
+    def test_padding_is_not_pod_safe(self):
+        # bytemuck::Pod, which Anchor zero_copy derives, refuses any padding:
+        # a hole between fields or at the end of the struct fails to compile.
+        hole = audit_zero_copy_layout("Hole", [("flag", "u8"), ("amount", "u64")], has_discriminator=True)
+        self.assertEqual(hole.fields[2].padding_before, 7)
+        self.assertFalse(hole.is_bpf_safe)
+        self.assertTrue(any("bytemuck::Pod" in r for r in hole.recommendations))
+
+        tail = audit_zero_copy_layout("Tail", [("amount", "u64"), ("bump", "u8")], has_discriminator=True)
+        self.assertFalse(tail.is_bpf_safe)
+        self.assertTrue(any("7 bytes" in r and "bytemuck::Pod" in r for r in tail.recommendations))
+
+    def test_byte_aligned_struct_has_no_rust_tail_padding(self):
+        # Alignment 1 fields leave no tail padding in repr(C), so Pod accepts them.
+        rep = audit_zero_copy_layout("Keys", [("authority", "Pubkey"), ("bump", "u8")], has_discriminator=True)
+        self.assertTrue(rep.is_bpf_safe)
+        self.assertFalse(any("bytemuck::Pod" in r for r in rep.recommendations))
 
     def test_benchmark_zero_copy_cu(self):
         bench = benchmark_zero_copy_cu(total_size=1024, num_fields=16, num_dynamic_vectors=2)
