@@ -793,6 +793,14 @@ class SolanaLensMCPServer:
             elif name == "solana_verify_policy":
                 target = arguments["target"]
                 rules = arguments["rules"]
+                if isinstance(rules, str):
+                    # Clients that pass the other tools' JSON strings may send
+                    # the rules the same way; iterating the string would read
+                    # every character as a rule.
+                    try:
+                        rules = json.loads(rules)
+                    except json.JSONDecodeError as exc:
+                        raise ValueError(f"rules is not valid JSON: {exc}") from exc
                 try:
                     data = json.loads(target)
                 except Exception:
