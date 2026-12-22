@@ -243,18 +243,25 @@ class AnchorIDLRegistry:
             arg_type = arg.get("type")
             try:
                 val, consumed = self._read_type(data[offset:], arg_type)
-                result[name] = val
-                offset += consumed
             except Exception:
                 result[name] = f"<decoding_failed_at_offset_{offset}>"
                 break
+            result[name] = val
+            if consumed is None:
+                # Unknown size: later args cannot be located.
+                break
+            offset += consumed
 
         return result, offset
 
-    def _read_type(self, data: bytes, type_spec: Any) -> tuple[Any, int]:
-        """Reads a single typed value from data stream."""
+    def _read_type(self, data: bytes, type_spec: Any) -> tuple[Any, int | None]:
+        """Reads a single typed value from data stream.
+
+        Raises when the data is too short for the value. Returns None as the
+        size for a type it cannot decode.
+        """
         if not data:
-            return None, 0
+            raise ValueError("no data left for argument")
 
         if isinstance(type_spec, str):
             t = type_spec.lower()
@@ -277,6 +284,8 @@ class AnchorIDLRegistry:
             elif t == "i64":
                 return struct.unpack_from("<q", data, 0)[0], 8
             elif t in ("u128", "i128"):
+                if len(data) < 16:
+                    raise ValueError(f"{t} needs 16 bytes")
                 val = int.from_bytes(data[:16], byteorder="little", signed=(t == "i128"))
                 return val, 16
             elif t in ("pubkey", "publickey"):
@@ -284,20 +293,18 @@ class AnchorIDLRegistry:
                     raise ValueError("pubkey needs 32 bytes")
                 return b58encode(data[:32]), 32
             elif t in ("string", "str"):
-                if len(data) < 4:
-                    return "", 0
                 str_len = struct.unpack_from("<I", data, 0)[0]
                 if len(data) < 4 + str_len:
-                    return "", 4
+                    raise ValueError("string is longer than the data")
                 s = data[4 : 4 + str_len].decode("utf-8", errors="replace")
                 return s, 4 + str_len
             elif t in ("bytes", "vec<u8>"):
-                if len(data) < 4:
-                    return "", 0
                 vec_len = struct.unpack_from("<I", data, 0)[0]
+                if len(data) < 4 + vec_len:
+                    raise ValueError("bytes are longer than the data")
                 return data[4 : 4 + vec_len].hex(), 4 + vec_len
 
-        return f"<unsupported_type:{type_spec}>", 0
+        return f"<unsupported_type:{type_spec}>", None
 
 
 _DEFAULT_REGISTRY = AnchorIDLRegistry()
