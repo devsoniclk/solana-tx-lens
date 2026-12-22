@@ -57,3 +57,24 @@ class TestSolanaWitnessBridge:
         else:
             assert att_res["attested"] is False
             assert att_res["reason"] == "agent-witness not installed"
+
+
+def test_attested_program_ids_include_nested_cpis():
+    jup = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+    whirl = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+    token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    raw_sim = {
+        "unitsConsumed": 78_000,
+        "err": None,
+        "logs": [
+            f"Program {jup} invoke [1]",
+            f"Program {whirl} invoke [2]",
+            f"Program {token} invoke [3]",
+            f"Program {token} success",
+            f"Program {whirl} success",
+            f"Program {jup} success",
+        ],
+    }
+    mock_eng = MockWitnessEngine()
+    attest_simulation_result(SolanaSimulator.parse_raw_simulation(raw_sim), engine=mock_eng)
+    assert mock_eng.steps[0]["metadata"]["program_ids"] == sorted([jup, whirl, token])

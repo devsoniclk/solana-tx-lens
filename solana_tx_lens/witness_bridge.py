@@ -35,10 +35,12 @@ def attest_simulation_result(
     """
     step_desc = f"Solana Simulation: success={result.success}, CUs={result.total_compute_units}/{result.max_compute_units}"
     prog_ids = []
-    for r in result.cpi_roots:
-        prog_ids.append(r.program_id)
-        for c in r.children:
-            prog_ids.append(c.program_id)
+    # Walk the whole call tree; CPIs nest more than one level deep.
+    pending = list(result.cpi_roots)
+    while pending:
+        node = pending.pop()
+        prog_ids.append(node.program_id)
+        pending.extend(node.children)
 
     meta = {
         "success": result.success,
