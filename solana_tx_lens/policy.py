@@ -53,6 +53,27 @@ SUPPORTED_RULE_TYPES = (
 
 SEVERITIES = ("INFO", "WARNING", "CRITICAL")
 
+# Parameters a rule type has no default for, with the type each must have.
+# Without them the rule has nothing to check and would always pass.
+REQUIRED_PARAMS: dict[str, dict[str, type]] = {
+    "forbidden_programs": {"program_ids": list},
+    "required_programs": {"program_ids": list},
+    "max_sol_loss": {"account": str},
+    "min_sol_balance": {"account": str},
+    "require_owner_unchanged": {"accounts": list},
+}
+
+
+def _params_problem(rule_type: str, params: Any) -> str | None:
+    """Describes what is wrong with a rule's params, or returns None."""
+    if not isinstance(params, dict):
+        return f"params must be an object, got {params!r}"
+    for name, expected in REQUIRED_PARAMS.get(rule_type, {}).items():
+        if not isinstance(params.get(name), expected):
+            kind = "a list" if expected is list else "a string"
+            return f"param {name!r} must be {kind}, got {params.get(name)!r}"
+    return None
+
 
 def _collect_all_invoked_programs(cpi_roots: List[Any]) -> Set[str]:
     programs = set()
@@ -117,6 +138,7 @@ def verify_simulation_policy(
     for rule in normalized_rules:
         rtype = str(rule.rule_type).lower()
         p = rule.params
+        params_problem = _params_problem(rtype, p)
 
         if rule.severity not in SEVERITIES:
             # Only CRITICAL fails the policy, so an unrecognized severity
@@ -145,6 +167,16 @@ def verify_simulation_policy(
                         f"Supported types: {', '.join(SUPPORTED_RULE_TYPES)}"
                     ),
                     expected_value=list(SUPPORTED_RULE_TYPES),
+                )
+            )
+
+        elif params_problem:
+            violations.append(
+                PolicyViolation(
+                    rule_id=rule.rule_id,
+                    rule_type=rule.rule_type,
+                    severity=rule.severity,
+                    message=f"Rule {rule.rule_id!r} was not enforced: {params_problem}",
                 )
             )
 
