@@ -6,7 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set
 
 from .contention import audit_account_contention
-from .models import AccountDiff, SimulationResult, TokenBalanceDiff
+from .models import (
+    AccountDiff,
+    SimulationResult,
+    TokenBalanceDiff,
+    json_safe_dict_factory,
+)
 from .simulator import SolanaSimulator
 
 JITO_TIP_ACCOUNTS: Set[str] = {
@@ -49,7 +54,7 @@ class BundleSimulationResult:
     summary: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
-        return dataclasses.asdict(self)
+        return dataclasses.asdict(self, dict_factory=json_safe_dict_factory)
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent)
