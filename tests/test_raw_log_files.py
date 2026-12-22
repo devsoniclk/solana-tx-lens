@@ -95,3 +95,45 @@ def test_cli_simulate_failed_raw_log_file_reports_failure(tmp_path):
     data = json.loads(res.stdout)
     assert data["success"] is False
     assert data["error"]["name"] == "SlippageExceeded"
+
+
+def _optimize_json(path):
+    res = _run_cli("optimize", str(path), "--json")
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def test_cli_optimize_log_file_uses_the_transaction_total(tmp_path):
+    # The first "consumed" line belongs to the innermost CPI (4,645 CUs);
+    # sizing the limit from it would make the transaction run out of CUs.
+    log_file = tmp_path / "swap.log"
+    log_file.write_text("\n".join(SWAP_LOGS) + "\n")
+
+    opt = _optimize_json(log_file)
+    assert opt["simulated_cus"] == 190_000
+    assert opt["recommended_limit"] >= 190_000
+
+
+def test_cli_optimize_reads_a_saved_rpc_response(tmp_path):
+    rpc_file = tmp_path / "rpc.json"
+    rpc_file.write_text(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "context": {"slot": 1},
+                    "value": {"err": None, "logs": SWAP_LOGS, "unitsConsumed": 190_150},
+                },
+            }
+        )
+    )
+    assert _optimize_json(rpc_file)["simulated_cus"] == 190_150
+
+
+def test_cli_optimize_reads_simulate_json_output(tmp_path):
+    report = tmp_path / "report.json"
+    report.write_text(
+        SolanaSimulator.parse_raw_simulation({"logs": SWAP_LOGS, "err": None, "unitsConsumed": 190_150}).to_json()
+    )
+    assert _optimize_json(report)["simulated_cus"] == 190_150
