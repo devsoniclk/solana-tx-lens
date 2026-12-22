@@ -165,3 +165,51 @@ def test_analyze_cyclic_arbitrage_route():
     assert report.is_cyclic_arbitrage
     assert report.arbitrage_profit == 0.05
     assert "Cyclic Arbitrage" in report.summary
+
+
+def test_same_symbol_on_different_mints_is_not_cyclic_arbitrage():
+    # Any mint can call itself "USDC". Swapping real USDC for a look alike
+    # token ends in a different asset, so it must not be reported as a
+    # round trip arbitrage with a tiny PnL.
+    res = SimulationResult(
+        success=True,
+        total_compute_units=60_000,
+        max_compute_units=200_000,
+        cpi_roots=[
+            CPIInvocation(
+                program_id="whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                depth=1,
+                program_name="Orca Whirlpool",
+                instruction_name="swap",
+                consumed_cus=45_000,
+            )
+        ],
+        account_diffs=[],
+        token_diffs=[
+            TokenBalanceDiff(
+                account="AccA",
+                mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                owner="User",
+                pre_amount=100.0,
+                post_amount=0.0,
+                delta=-100.0,
+                decimals=6,
+                symbol="USDC",
+            ),
+            TokenBalanceDiff(
+                account="AccB",
+                mint="FakeUSDCmint1111111111111111111111111111111",
+                owner="User",
+                pre_amount=0.0,
+                post_amount=99.9,
+                delta=99.9,
+                decimals=6,
+                symbol="USDC",
+            ),
+        ],
+    )
+    report = analyze_swap_route(res)
+    assert report.is_swap
+    assert not report.is_cyclic_arbitrage
+    assert report.arbitrage_profit == 0.0
+    assert "Cyclic Arbitrage" not in report.summary

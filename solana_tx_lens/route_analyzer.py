@@ -201,7 +201,8 @@ def analyze_swap_route(result: SimulationResult) -> SwapRouteReport:
 
     is_cyclic_arbitrage = False
     arbitrage_profit = 0.0
-    if is_swap and input_token and output_token and input_token == output_token:
+    # Compare mints, not symbols: any token can call itself "USDC".
+    if is_swap and hops[0].token_in_mint == hops[-1].token_out_mint:
         is_cyclic_arbitrage = True
         arbitrage_profit = round(output_amount - input_amount, 6)
 
