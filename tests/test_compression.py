@@ -51,3 +51,22 @@ class TestStateCompressionAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+# Account sizes from spl-account-compression's getConcurrentMerkleTreeAccountSize:
+# 2 + 54 byte header, 24 bytes of counters, max_buffer_size change logs of
+# (40 + 32 * max_depth) bytes, a (40 + 32 * max_depth) byte rightmost path,
+# and the canopy.
+def test_tree_account_size_matches_spl_account_compression():
+    assert calculate_tree_account_size(3, 8, 0) == 1_304
+    assert calculate_tree_account_size(14, 64, 0) == 31_800
+    assert calculate_tree_account_size(20, 256, 10) == 240_312
+    assert calculate_tree_account_size(30, 2048, 0) == 2_048 * (40 + 32 * 30) + (40 + 32 * 30) + 24 + 56
+
+
+def test_tree_rent_uses_the_real_account_size():
+    rep = audit_compression_tree(max_depth=14, max_buffer_size=64, canopy_depth=0)
+    assert rep.tree_account_size_bytes == 31_800
+    # (128 + 31,800) bytes * 6,960 lamports per byte for two years
+    assert rep.rent_exempt_lamports == 222_218_880
