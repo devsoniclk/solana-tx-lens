@@ -53,6 +53,25 @@ def _json_file_or_address(target: str, what: str) -> Optional[Any]:
     sys.exit(f"sol-lens: {target!r} is neither a readable {what} file nor a base58 address")
 
 
+def _json_file_or_inline(value: str, what: str) -> Any:
+    """Returns the JSON in the file at ``value``, or ``value`` parsed as JSON.
+
+    Raises ValueError naming the file and the real decode error for a file
+    that is not valid JSON, and for a value that is neither a file nor
+    JSON, such as a mistyped path, instead of parsing the path string.
+    """
+    if os.path.isfile(value):
+        try:
+            with open(value, "r") as f:
+                return json.load(f)
+        except (OSError, ValueError) as e:
+            raise ValueError(f"cannot read {what} file {value}: {e}") from None
+    try:
+        return json.loads(value)
+    except ValueError:
+        raise ValueError(f"{value!r} is neither a readable {what} file nor inline JSON") from None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="sol-lens",
@@ -837,12 +856,10 @@ def main() -> None:
         else:
             res = sim.simulate_encoded_transaction(args.target)
 
-        # Parse rules
         try:
-            with open(args.rules, "r") as f:
-                rules_data = json.load(f)
-        except Exception:
-            rules_data = json.loads(args.rules)
+            rules_data = _json_file_or_inline(args.rules, "policy rules")
+        except ValueError as e:
+            parser.error(str(e))
 
         pol_rep = verify_simulation_policy(res, rules=rules_data)
         if args.json:
@@ -872,10 +889,11 @@ def main() -> None:
 
     elif args.command == "zero-copy":
         try:
-            with open(args.target, "r") as f:
-                data = json.load(f)
-        except Exception:
-            data = json.loads(args.target)
+            data = _json_file_or_inline(args.target, "struct layout")
+        except ValueError as e:
+            parser.error(str(e))
+        if not isinstance(data, dict):
+            parser.error(f"{args.target} must hold a JSON object with struct_name and fields")
 
         sname = data.get("struct_name", "AccountStruct")
         raw_fields = data.get("fields", [])

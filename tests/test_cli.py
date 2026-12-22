@@ -703,3 +703,75 @@ def test_cli_access_list_reports_a_mistyped_path(tmp_path, monkeypatch, capsys):
         main()
     assert exc.value.code not in (0, None)
     assert "Total Accounts" not in capsys.readouterr().out
+
+
+def test_cli_verify_policy_reports_a_rules_file_with_bad_json(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    sim_file = tmp_path / "sim.json"
+    sim_file.write_text(json.dumps({"unitsConsumed": 45000, "logs": []}))
+    rules_file = tmp_path / "rules.json"
+    rules_file.write_text('[{"id": "r_cu", "type": "max_compute_units", "params": {"limit": 100000}},]')
+    _forbid_network(monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "verify-policy", str(sim_file), "--rules", str(rules_file)])
+    # Before, the path itself was parsed as JSON and a JSONDecodeError
+    # traceback about "line 1 column 1" escaped, with the same exit
+    # status as a failed policy.
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert str(rules_file) in err
+    # The decode error points into the file, not at the path string.
+    assert "line 1 column" in err
+    assert "column 1 (char 0)" not in err
+
+
+def test_cli_verify_policy_reports_a_mistyped_rules_path(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    sim_file = tmp_path / "sim.json"
+    sim_file.write_text(json.dumps({"unitsConsumed": 45000, "logs": []}))
+    missing = str(tmp_path / "rulse.json")
+    _forbid_network(monkeypatch)
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "verify-policy", str(sim_file), "--rules", missing])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "rulse.json" in capsys.readouterr().err
+
+
+def test_cli_zero_copy_reports_unreadable_layout_files(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    broken = tmp_path / "layout.json"
+    broken.write_text('{"struct_name": "Vault", "fields": [["owner", "Pubkey"], ["amount", "u64"],]}')
+    as_list = tmp_path / "fields.json"
+    as_list.write_text('[["owner", "Pubkey"]]')
+    for target, expected in (
+        (broken, "line 1 column"),
+        (tmp_path / "layuot.json", "layuot.json"),
+        (as_list, "must hold a JSON object"),
+    ):
+        monkeypatch.setattr(sys, "argv", ["sol-lens", "zero-copy", str(target)])
+        with pytest.raises(SystemExit) as exc:
+            main()
+        assert exc.value.code == 2
+        err = capsys.readouterr().err
+        assert expected in err
+        assert "column 1 (char 0)" not in err
+
+
+def test_cli_zero_copy_still_takes_inline_json(monkeypatch, capsys):
+    from solana_tx_lens.cli import main
+
+    layout = json.dumps({"struct_name": "Vault", "fields": [["amount", "u64"]], "has_discriminator": True})
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "zero-copy", layout, "--json"])
+    main()
+    assert json.loads(capsys.readouterr().out)["struct_name"] == "Vault"
