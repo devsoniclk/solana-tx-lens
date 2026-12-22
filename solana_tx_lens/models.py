@@ -10,6 +10,16 @@ if TYPE_CHECKING:
     from .optimizer import ComputeBudgetOptimization
 
 
+def json_safe_dict_factory(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    """dict_factory for dataclasses.asdict that drops raw bytes fields.
+
+    ProgramReturnData keeps the decoded return value as ``raw_bytes`` next to
+    its ``hex_data``; bytes cannot be written as JSON, and the hex form
+    already carries the same data.
+    """
+    return {key: value for key, value in items if not isinstance(value, (bytes, bytearray))}
+
+
 @dataclass
 class CPIInvocation:
     program_id: str
@@ -94,7 +104,7 @@ class SimulationResult:
     raw_logs: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
-        return dataclasses.asdict(self)
+        return dataclasses.asdict(self, dict_factory=json_safe_dict_factory)
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent)
