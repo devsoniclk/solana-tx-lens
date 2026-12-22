@@ -189,3 +189,28 @@ def test_verify_policy_unknown_severity_fails_closed():
     assert rep.violations[0].rule_id == "cu_cap"
     assert rep.violations[0].severity == "CRITICAL"
     assert "Unknown severity 'HIGH'" in rep.violations[0].message
+
+
+def test_verify_policy_rule_missing_its_target_fails_closed():
+    # "wallet" instead of "account": without a target the cap was never applied.
+    sim = _create_mock_simulation(lamports_delta=-500_000_000)
+    rules = [
+        {"id": "sol_cap", "type": "max_sol_loss", "params": {"wallet": "UserWallet111111111111111111111111111111111", "max_loss_lamports": 1}},
+        {"id": "no_jup", "type": "forbidden_programs", "params": {"programs": ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"]}},
+        {"id": "owners", "type": "require_owner_unchanged", "params": None},
+    ]
+    rep = verify_simulation_policy(sim, rules)
+    assert not rep.passed
+    assert [v.rule_id for v in rep.violations] == ["sol_cap", "no_jup", "owners"]
+    assert all(v.severity == "CRITICAL" for v in rep.violations)
+    assert "'account'" in rep.violations[0].message
+    assert "'program_ids'" in rep.violations[1].message
+
+
+def test_verify_policy_program_ids_must_be_a_list():
+    # A bare string would be read as a set of characters and match nothing.
+    sim = _create_mock_simulation()
+    rules = [{"id": "no_jup", "type": "forbidden_programs", "params": {"program_ids": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"}}]
+    rep = verify_simulation_policy(sim, rules)
+    assert not rep.passed
+    assert "'program_ids'" in rep.violations[0].message
