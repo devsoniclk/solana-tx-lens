@@ -582,6 +582,17 @@ class SolanaLensMCPServer:
             },
         ]
 
+    def _parse_simulation_json(self, data: Any) -> SimulationResult:
+        """Builds a SimulationResult from decoded simulation JSON.
+
+        Accepts a serialized SimulationResult (to_json(), as returned by
+        `sol-lens simulate --json`) as well as a raw or wrapped
+        simulateTransaction value.
+        """
+        if isinstance(data, dict) and "cpi_roots" in data and not ("logs" in data or "unitsConsumed" in data):
+            return _simulation_result_from_dict(data)
+        return self.simulator.parse_raw_simulation(data if isinstance(data, dict) else {"logs": []})
+
     def handle_tool_call(self, name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         try:
             if name == "solana_simulate":
@@ -697,12 +708,7 @@ class SolanaLensMCPServer:
                 public_mempool = arguments.get("is_public_mempool", True)
                 data = json.loads(sim_json)
 
-                if isinstance(data, dict) and ("unitsConsumed" in data or "logs" in data):
-                    res = self.simulator.parse_raw_simulation(data)
-                elif isinstance(data, dict) and "cpi_roots" in data:
-                    res = self.simulator.parse_raw_simulation({"logs": data.get("raw_logs", []), "unitsConsumed": data.get("total_compute_units", 0)})
-                else:
-                    res = self.simulator.parse_raw_simulation(data if isinstance(data, dict) else {"logs": []})
+                res = self._parse_simulation_json(data)
 
                 radar = scan_mev_vulnerabilities(res, slippage_tolerance_bps=slippage, is_public_mempool=public_mempool)
                 return radar.to_dict()
@@ -711,10 +717,7 @@ class SolanaLensMCPServer:
                 sim_json = arguments["simulation_json"]
                 data = json.loads(sim_json)
 
-                if isinstance(data, dict) and ("unitsConsumed" in data or "logs" in data):
-                    res = self.simulator.parse_raw_simulation(data)
-                else:
-                    res = self.simulator.parse_raw_simulation(data if isinstance(data, dict) else {"logs": []})
+                res = self._parse_simulation_json(data)
 
                 route = analyze_swap_route(res)
                 return route.to_dict()
@@ -744,12 +747,10 @@ class SolanaLensMCPServer:
                 except Exception:
                     data = target
 
-                if isinstance(data, dict) and ("unitsConsumed" in data or "logs" in data):
-                    res = self.simulator.parse_raw_simulation(data)
-                elif isinstance(data, str):
+                if isinstance(data, str):
                     res = self.simulator.simulate_encoded_transaction(data)
                 else:
-                    res = self.simulator.parse_raw_simulation(data if isinstance(data, dict) else {"logs": []})
+                    res = self._parse_simulation_json(data)
 
                 stress_rep = stress_test_simulation(res, configured_cu_limit=cu_lim, observed_slippage_bps=slip)
                 return stress_rep.to_dict()
@@ -797,12 +798,10 @@ class SolanaLensMCPServer:
                 except Exception:
                     data = target
 
-                if isinstance(data, dict) and ("unitsConsumed" in data or "logs" in data):
-                    res = self.simulator.parse_raw_simulation(data)
-                elif isinstance(data, str):
+                if isinstance(data, str):
                     res = self.simulator.simulate_encoded_transaction(data)
                 else:
-                    res = self.simulator.parse_raw_simulation(data if isinstance(data, dict) else {"logs": []})
+                    res = self._parse_simulation_json(data)
 
                 pol_rep = verify_simulation_policy(res, rules=rules)
                 return pol_rep.to_dict()
