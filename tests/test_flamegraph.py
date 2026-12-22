@@ -10,6 +10,19 @@ from solana_tx_lens.flamegraph import (
 
 
 class TestCUFlamegraph(unittest.TestCase):
+    def test_logs_without_consumed_lines_report_zero_total(self):
+        # Builtins such as the System Program log no "consumed" line.
+        logs = [
+            "Program 11111111111111111111111111111111 invoke [1]",
+            "Program 11111111111111111111111111111111 success",
+        ]
+        rep = build_flamegraph_from_logs(logs)
+        self.assertEqual(rep.total_cus_consumed, 0)
+        self.assertEqual(rep.root_nodes[0].percent_of_total, 0.0)
+        self.assertIn("Total: 0 CUs", render_ascii_flamegraph(rep))
+        self.assertIn("Total: 0 CUs", render_svg_flamegraph(rep))
+        self.assertEqual(build_flamegraph_from_logs([]).total_cus_consumed, 0)
+
     def test_build_hierarchical_flamegraph(self):
         logs = [
             "Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 invoke [1]",
