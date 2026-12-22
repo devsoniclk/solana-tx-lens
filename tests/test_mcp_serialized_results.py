@@ -56,3 +56,30 @@ def test_mev_radar_keeps_the_error_of_a_serialized_simulation_result():
         "solana_mev_radar", {"simulation_json": serialized, "is_public_mempool": False}
     )
     assert any(v["vector_type"] == "SLIPPAGE_BREACH" for v in radar["attack_vectors"])
+
+
+def test_verify_policy_accepts_rules_sent_as_a_json_string():
+    server = SolanaLensMCPServer()
+    report = server.handle_tool_call(
+        "solana_verify_policy", {"target": json.dumps(RAW_SIMULATION), "rules": json.dumps(RULES)}
+    )
+    assert report["total_rules_evaluated"] == 2
+    assert {v["rule_id"] for v in report["violations"]} == {"cu_cap", "no_jupiter"}
+
+
+def test_verify_policy_reports_rules_that_are_not_json():
+    server = SolanaLensMCPServer()
+    response = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "solana_verify_policy",
+                "arguments": {"target": json.dumps(RAW_SIMULATION), "rules": "[{not json"},
+            },
+        }
+    )
+    result = response["result"]
+    assert result["isError"] is True
+    assert "rules is not valid JSON" in result["content"][0]["text"]
