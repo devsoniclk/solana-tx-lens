@@ -667,3 +667,39 @@ def test_cli_verify_policy_exits_nonzero_when_the_policy_fails(tmp_path, monkeyp
     report = json.loads(capsys.readouterr().out)
     assert report["passed"] is False
     assert report["violations"][0]["rule_id"] == "r_cu"
+
+
+def test_cli_token_extensions_reports_unreadable_files(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    broken = tmp_path / "mint_ext.json"
+    broken.write_text('{"mint": "M", "extensions": [{"type": "PermanentDelegate",}]}')
+    for target in (str(broken), str(tmp_path / "mint_ext.jsn")):
+        monkeypatch.setattr(sys, "argv", ["sol-lens", "token-extensions", target])
+        with pytest.raises(SystemExit) as exc:
+            main()
+        assert exc.value.code not in (0, None)
+        # Before, the file name was audited as a mint with no extensions.
+        assert "no anomalous risks" not in capsys.readouterr().out
+
+
+def test_cli_token_extensions_still_takes_a_mint_address(monkeypatch, capsys):
+    from solana_tx_lens.cli import main
+
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "token-extensions", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "--json"])
+    main()
+    assert json.loads(capsys.readouterr().out)["mint"] == "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+
+
+def test_cli_access_list_reports_a_mistyped_path(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    from solana_tx_lens.cli import main
+
+    monkeypatch.setattr(sys, "argv", ["sol-lens", "access-list", str(tmp_path / "acces_list.json")])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code not in (0, None)
+    assert "Total Accounts" not in capsys.readouterr().out

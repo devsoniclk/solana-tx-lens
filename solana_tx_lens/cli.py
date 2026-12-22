@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from typing import Any, Optional
 from .access_list import analyze_access_list
 from .bundle import BundleSimulator
 from .compression import audit_compression_tree
 from .contention import audit_account_contention
 from .error_decoder import decode_solana_error
-from .events import decode_program_events_and_returns
+from .events import b58decode, decode_program_events_and_returns
 from .fee_guide import generate_fee_guide
 from .flamegraph import (
     build_flamegraph_from_logs,
@@ -28,6 +30,27 @@ from .stress_tester import stress_test_simulation
 from .token_extensions import inspect_token_extensions
 from .visualizer import render_cpi_mermaid_flowchart, render_cpi_mermaid_sequence, render_simulation_report
 from .zero_copy import audit_zero_copy_layout
+
+
+def _json_file_or_address(target: str, what: str) -> Optional[Any]:
+    """Returns the parsed JSON file at ``target``, or None if ``target`` is an address.
+
+    Exits with an error for a file that is not valid JSON and for a target
+    that is neither a file nor a base58 address, such as a mistyped path,
+    instead of auditing the file name as if it were an account.
+    """
+    if os.path.isfile(target):
+        try:
+            with open(target, "r") as f:
+                return json.load(f)
+        except (OSError, ValueError) as e:
+            sys.exit(f"sol-lens: cannot read {what} file {target}: {e}")
+    try:
+        if len(b58decode(target)) == 32:
+            return None
+    except ValueError:
+        pass
+    sys.exit(f"sol-lens: {target!r} is neither a readable {what} file nor a base58 address")
 
 
 def main() -> None:
@@ -696,14 +719,13 @@ def main() -> None:
         mint = args.target
         ext_data = []
         logs = []
-        try:
-            with open(args.target, "r") as f:
-                d = json.load(f)
-                mint = d.get("mint", args.target)
-                ext_data = d.get("extensions", d.get("account_data_extensions", []))
-                logs = d.get("logs", [])
-        except Exception:
-            pass
+        d = _json_file_or_address(args.target, "mint extensions")
+        if d is not None:
+            if not isinstance(d, dict):
+                sys.exit(f"sol-lens: {args.target} must hold a JSON object")
+            mint = d.get("mint", args.target)
+            ext_data = d.get("extensions", d.get("account_data_extensions", []))
+            logs = d.get("logs", [])
 
         t22_rep = inspect_token_extensions(
             mint=mint,
@@ -752,11 +774,11 @@ def main() -> None:
             print("==================================================")
 
     elif args.command == "access-list":
-        try:
-            with open(args.target, "r") as f:
-                d = json.load(f)
-        except Exception:
+        d = _json_file_or_address(args.target, "access list")
+        if d is None:
             d = {"account_keys": [args.target]}
+        elif not isinstance(d, dict):
+            sys.exit(f"sol-lens: {args.target} must hold a JSON object")
 
         keys = d.get("account_keys", d.get("accountKeys", []))
         w_idxs = d.get("writable_indices", d.get("writableIndices"))
