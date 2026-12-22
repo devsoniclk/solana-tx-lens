@@ -79,22 +79,28 @@ class CompressionTreeAuditReport:
 
 def calculate_tree_account_size(max_depth: int, max_buffer_size: int, canopy_depth: int) -> int:
     """
-    Computes exact byte footprint of an SPL Concurrent Merkle Tree account.
+    Computes exact byte footprint of an SPL Concurrent Merkle Tree account,
+    matching spl-account-compression's getConcurrentMerkleTreeAccountSize.
     Layout:
-      - Header: 104 bytes
-      - ChangeLog buffer: max_buffer_size * 72 bytes
-      - Right-most path cache: max_depth * 32 bytes
+      - Account type and header version, then the V1 header: 2 + 54 bytes
+      - sequence_number, active_index, buffer_size (u64 each): 24 bytes
+      - ChangeLog buffer: max_buffer_size entries of root (32), max_depth
+        path nodes (32 each), index (u32) and padding (u32)
+      - Right-most path: max_depth proof nodes, leaf (32), index (u32) and
+        padding (u32)
       - Canopy nodes: ((1 << (canopy_depth + 1)) - 2) * 32 bytes (if canopy_depth > 0)
     """
-    header_bytes = 104
-    changelog_bytes = max_buffer_size * 72
-    path_bytes = max_depth * 32
+    header_bytes = 2 + 54
+    counters_bytes = 3 * 8
+    path_entry_bytes = 32 * max_depth + 32 + 4 + 4
+    changelog_bytes = max_buffer_size * path_entry_bytes
+    rightmost_path_bytes = path_entry_bytes
     canopy_bytes = 0
     if canopy_depth > 0:
         canopy_nodes = (1 << (canopy_depth + 1)) - 2
         canopy_bytes = canopy_nodes * 32
 
-    return header_bytes + changelog_bytes + path_bytes + canopy_bytes
+    return header_bytes + counters_bytes + changelog_bytes + rightmost_path_bytes + canopy_bytes
 
 
 def audit_compression_tree(
