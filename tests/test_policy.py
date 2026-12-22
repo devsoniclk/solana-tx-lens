@@ -123,3 +123,47 @@ def test_verify_policy_min_token_receive_failure():
     assert not rep.passed
     assert rep.violations_count == 1
     assert rep.violations[0].actual_value == 1.5
+
+
+def test_verify_policy_unknown_rule_type_fails_closed():
+    # A misspelled or unsupported rule must not count as "verified".
+    sim = _create_mock_simulation(cus=250_000)
+    rules = [
+        {"id": "cu_cap", "type": "max_compute_unit", "params": {"limit": 200_000}},
+        {"id": "signers", "type": "required_signers", "params": {"signers": ["Agent1"]}},
+    ]
+    rep = verify_simulation_policy(sim, rules)
+    assert not rep.passed
+    assert rep.has_critical_violations
+    assert {v.rule_id for v in rep.violations} == {"cu_cap", "signers"}
+    assert all("Unknown policy rule type" in v.message for v in rep.violations)
+
+
+def test_verify_policy_unknown_rule_type_keeps_its_severity():
+    sim = _create_mock_simulation()
+    rep = verify_simulation_policy(sim, [{"id": "note", "type": "max_slippage", "severity": "warning"}])
+    assert rep.passed
+    assert rep.violations_count == 1
+    assert rep.violations[0].severity == "WARNING"
+
+
+def test_verify_policy_rule_types_are_case_insensitive():
+    sim = _create_mock_simulation(cus=250_000)
+    rep = verify_simulation_policy(sim, [{"id": "cu_cap", "type": "MAX_COMPUTE_UNITS", "params": {"limit": 200_000}}])
+    assert not rep.passed
+    assert rep.violations[0].rule_type == "MAX_COMPUTE_UNITS"
+
+
+def test_verify_policy_rejects_entries_that_are_not_rules():
+    sim = _create_mock_simulation()
+    rep = verify_simulation_policy(sim, ["max_compute_units"])
+    assert not rep.passed
+    assert rep.total_rules_evaluated == 1
+    assert "not a rule object" in rep.violations[0].message
+
+
+def test_verify_policy_single_rule_object_is_not_iterated_as_keys():
+    sim = _create_mock_simulation(cus=250_000)
+    rep = verify_simulation_policy(sim, {"id": "cu_cap", "type": "max_compute_units", "params": {"limit": 200_000}})
+    assert not rep.passed
+    assert rep.violations[0].rule_id == "cu_cap"

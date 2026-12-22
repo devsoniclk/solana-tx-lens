@@ -40,6 +40,18 @@ class PolicyVerificationReport:
         return dataclasses.asdict(self)
 
 
+SUPPORTED_RULE_TYPES = (
+    "max_compute_units",
+    "forbidden_programs",
+    "required_programs",
+    "max_sol_loss",
+    "min_sol_balance",
+    "min_token_receive",
+    "max_token_spend",
+    "require_owner_unchanged",
+)
+
+
 def _collect_all_invoked_programs(cpi_roots: List[Any]) -> Set[str]:
     programs = set()
 
@@ -64,7 +76,11 @@ def verify_simulation_policy(
     excessive slippage, unauthorized state transfers, and fund drain.
     """
     normalized_rules: List[PolicyRule] = []
-    for r in rules:
+    violations: List[PolicyViolation] = []
+    if isinstance(rules, (dict, PolicyRule)):
+        # A single rule; iterating a dict would only yield its keys.
+        rules = [rules]
+    for index, r in enumerate(rules):
         if isinstance(r, PolicyRule):
             normalized_rules.append(r)
         elif isinstance(r, dict):
@@ -77,8 +93,19 @@ def verify_simulation_policy(
                     description=r.get("description"),
                 )
             )
+        else:
+            # Skipping it would report the policy as verified without
+            # checking what the caller meant to enforce.
+            violations.append(
+                PolicyViolation(
+                    rule_id=f"rule_{index}",
+                    rule_type="invalid",
+                    severity="CRITICAL",
+                    message=f"Policy entry {index} is not a rule object: {r!r}",
+                )
+            )
+    total_rules = len(normalized_rules) + len(violations)
 
-    violations: List[PolicyViolation] = []
     all_invoked_programs = _collect_all_invoked_programs(simulation.cpi_roots)
 
     # Pre-index account diffs and token diffs
@@ -86,10 +113,24 @@ def verify_simulation_policy(
     token_diff_list = simulation.token_diffs or []
 
     for rule in normalized_rules:
-        rtype = rule.rule_type.lower()
+        rtype = str(rule.rule_type).lower()
         p = rule.params
 
-        if rtype == "max_compute_units":
+        if rtype not in SUPPORTED_RULE_TYPES:
+            violations.append(
+                PolicyViolation(
+                    rule_id=rule.rule_id,
+                    rule_type=rule.rule_type,
+                    severity=rule.severity,
+                    message=(
+                        f"Unknown policy rule type {rule.rule_type!r}; the rule was not enforced. "
+                        f"Supported types: {', '.join(SUPPORTED_RULE_TYPES)}"
+                    ),
+                    expected_value=list(SUPPORTED_RULE_TYPES),
+                )
+            )
+
+        elif rtype == "max_compute_units":
             limit = p.get("limit", 200_000)
             if simulation.total_compute_units > limit:
                 violations.append(
@@ -231,13 +272,13 @@ def verify_simulation_policy(
     passed = len(violations) == 0 or not has_crit
 
     if len(violations) == 0:
-        summary = f"All {len(normalized_rules)} safety assertion rules verified successfully."
+        summary = f"All {total_rules} safety assertion rules verified successfully."
     else:
-        summary = f"Policy verification failed with {len(violations)} violation(s) across {len(normalized_rules)} evaluated rules."
+        summary = f"Policy verification failed with {len(violations)} violation(s) across {total_rules} evaluated rules."
 
     return PolicyVerificationReport(
         passed=passed,
-        total_rules_evaluated=len(normalized_rules),
+        total_rules_evaluated=total_rules,
         violations_count=len(violations),
         has_critical_violations=has_crit,
         violations=violations,
