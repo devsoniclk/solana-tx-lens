@@ -13,6 +13,18 @@ def _clean_mermaid_id(raw: str) -> str:
     return cleaned
 
 
+# Mermaid ends a sequence diagram message or alias at "#" or ";" and a quoted
+# flowchart label at '"'. It reads "#<number>;" as a character code in every
+# diagram type, so these characters can still be shown.
+_MERMAID_CHAR_CODES = {"#": "#35;", '"': "#34;", ";": "#59;"}
+
+
+def mermaid_text(raw: str) -> str:
+    """Escapes text (program names, instruction names, errors) for a Mermaid label."""
+    text = " ".join(str(raw).split())
+    return "".join(_MERMAID_CHAR_CODES.get(ch, ch) for ch in text)
+
+
 def render_cpi_tree(roots: List[CPIInvocation], indent: str = "") -> str:
     """
     Renders a recursive CPI tree into clean, structured ASCII format,
@@ -58,7 +70,7 @@ def render_cpi_mermaid_sequence(roots: List[CPIInvocation]) -> str:
                 alias = f"P_{len(participants) + 1}_{_clean_mermaid_id(node.program_name or node.program_id[:8])}"
                 display = node.program_name or f"{node.program_id[:4]}...{node.program_id[-4:]}"
                 participants[node.program_id] = alias
-                lines.append(f"    participant {alias} as {display}")
+                lines.append(f"    participant {alias} as {mermaid_text(display)}")
             collect_participants(node.children)
 
     collect_participants(roots)
@@ -68,7 +80,7 @@ def render_cpi_mermaid_sequence(roots: List[CPIInvocation]) -> str:
             curr_alias = participants[node.program_id]
             call_label = f"invoke [d={node.depth}]"
             if node.instruction_name:
-                call_label += f" ({node.instruction_name})"
+                call_label += f" ({mermaid_text(node.instruction_name)})"
 
             lines.append(f"    {parent_alias}->>+{curr_alias}: {call_label}")
 
@@ -76,10 +88,10 @@ def render_cpi_mermaid_sequence(roots: List[CPIInvocation]) -> str:
                 trace_calls(node.children, curr_alias)
 
             if node.failed:
-                err_text = (node.error_message or "Execution failed").replace('"', "'")
+                err_text = node.error_message or "Execution failed"
                 if len(err_text) > 40:
                     err_text = err_text[:37] + "..."
-                lines.append(f"    {curr_alias}-->>-{parent_alias}: [FAIL] {err_text}")
+                lines.append(f"    {curr_alias}-->>-{parent_alias}: [FAIL] {mermaid_text(err_text)}")
             else:
                 cu_label = f"{node.consumed_cus:,} CUs" if node.consumed_cus else "OK"
                 lines.append(f"    {curr_alias}-->>-{parent_alias}: success ({cu_label})")
@@ -100,8 +112,8 @@ def render_cpi_mermaid_flowchart(roots: List[CPIInvocation]) -> str:
         for node in nodes:
             counter += 1
             node_id = f"node_{counter}"
-            label_name = node.program_name or f"{node.program_id[:4]}...{node.program_id[-4:]}"
-            instr = f"<br/>{node.instruction_name}" if node.instruction_name else ""
+            label_name = mermaid_text(node.program_name or f"{node.program_id[:4]}...{node.program_id[-4:]}")
+            instr = f"<br/>{mermaid_text(node.instruction_name)}" if node.instruction_name else ""
             cus = f"<br/>{node.consumed_cus:,} CUs" if node.consumed_cus else ""
 
             if node.failed:

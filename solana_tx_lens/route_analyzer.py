@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from .instruction_decoder import KNOWN_PROGRAMS
 from .mev_radar import DEX_PROGRAM_IDS
 from .models import CPIInvocation, SimulationResult, TokenBalanceDiff
+from .visualizer import mermaid_text
 
 
 @dataclass
@@ -72,9 +73,9 @@ def render_route_mermaid(hops: List[SwapHop]) -> str:
 
     lines = ["flowchart LR"]
     for i, hop in enumerate(hops):
-        in_sym = hop.token_in_symbol or hop.token_in_mint[:6]
-        out_sym = hop.token_out_symbol or hop.token_out_mint[:6]
-        dex_name = hop.dex_name.replace('"', '\\"')
+        in_sym = mermaid_text(hop.token_in_symbol or hop.token_in_mint[:6])
+        out_sym = mermaid_text(hop.token_out_symbol or hop.token_out_mint[:6])
+        dex_name = mermaid_text(hop.dex_name)
 
         node_in = f"node_{i}_in"
         node_out = f"node_{i}_out"
