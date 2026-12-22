@@ -5,6 +5,8 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from .optimizer import priority_fee_lamports
+
 if TYPE_CHECKING:
     from .models import SimulationResult
 
@@ -192,7 +194,8 @@ class SlippageStressTester:
 
         for mult, label, delay_slots, drop_risk in multipliers:
             rate = int(base_microlamports_per_cu * mult)
-            fee_lamports = int(rate * consumed / 1_000_000)
+            # Charged on the requested limit, not on what was consumed.
+            fee_lamports = priority_fee_lamports(configured, rate)
             volatility_scenarios.append(
                 FeeVolatilityScenario(
                     multiplier=mult,
